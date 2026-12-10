@@ -15,6 +15,9 @@ Task: {task}
 Output:
 {output}"""
 
+MIN_OUTPUT_CHARS = 10
+TRUNCATION_MARKER = "FAIL_DEMO"
+
 
 @dataclass(frozen=True)
 class Verdict:
@@ -24,14 +27,23 @@ class Verdict:
     reason: str
 
 
-def heuristic_verdict(output: str) -> Verdict:
-    """Rule-based scoring used by the fake model and as a fallback."""
+def precheck(output: str) -> Verdict | None:
+    """Reject outputs that no model could rescue, without spending an LLM call.
+
+    Returns a failing verdict for empty, too short or explicitly truncated
+    output, and ``None`` when the output needs a real review.
+    """
     text = output.strip()
     if not text:
         return Verdict(0, "Output is empty")
-    if text.startswith("FAIL_DEMO") or len(text) < 10:
+    if text.startswith(TRUNCATION_MARKER) or len(text) < MIN_OUTPUT_CHARS:
         return Verdict(2, "Output is truncated or incomplete")
-    return Verdict(8, "Output addresses the task")
+    return None
+
+
+def heuristic_verdict(output: str) -> Verdict:
+    """Rule-based scoring used by the fake model and as a fallback."""
+    return precheck(output) or Verdict(8, "Output addresses the task")
 
 
 def parse_verdict(text: str) -> Verdict | None:
@@ -41,21 +53,23 @@ def parse_verdict(text: str) -> Verdict | None:
         return None
     try:
         data = json.loads(match.group(0))
-        score = int(round(float(data["score"])))
-    except (ValueError, KeyError, TypeError):
+        score = round(float(data["score"]))
+    except (ValueError, KeyError, TypeError, OverflowError):
         return None
-    return Verdict(max(0, min(10, score)), str(data.get("reason", "")).strip() or "n/a")
+    reason = str(data.get("reason", "")).strip() or "n/a"
+    return Verdict(max(0, min(10, score)), reason)
 
 
 def judge(llm: LLM, task: str, output: str) -> Verdict:
-    """Score ``output`` with the model; empty output or bad answers use the heuristic."""
-    if not output.strip():
-        return heuristic_verdict(output)
+    """Score ``output``: cheap pre-check first, then the model, heuristic on bad answers."""
+    early = precheck(output)
+    if early is not None:
+        return Verdict(early.score, f"(pre-check) {early.reason}")
     try:
-        verdict = parse_verdict(llm.complete(JUDGE_PROMPT.format(task=task, output=output),
-                                             role="judge"))
-    except Exception:  # noqa: BLE001 - a judge outage must not crash the run
-        verdict = None
+        answer = llm.complete(JUDGE_PROMPT.format(task=task, output=output), role="judge")
+    except Exception:  # noqa: BLE001 - fault boundary: a judge outage must not crash the run
+        answer = ""
+    verdict = parse_verdict(answer)
     if verdict is None:
         fallback = heuristic_verdict(output)
         return Verdict(fallback.score, f"(heuristic) {fallback.reason}")

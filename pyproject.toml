@@ -4,20 +4,61 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "langgraph-agent-pipeline"
-version = "0.1.0"
+version = "0.2.0"
 description = "Planner -> parallel workers -> LLM judge with bounded retries -> fan-in, on LangGraph"
 readme = "README.md"
 requires-python = ">=3.10"
-dependencies = ["langgraph>=0.6"]
+dependencies = ["langgraph>=0.6", "langchain-core>=0.3"]
 
 [project.optional-dependencies]
-test = ["pytest>=8"]
+test = ["pytest>=8", "pytest-cov>=5"]
+bench = ["matplotlib>=3.8"]
+dev = [
+    "pytest>=8",
+    "pytest-cov>=5",
+    "matplotlib>=3.8",
+    "ruff>=0.6",
+    "mypy>=1.11",
+]
 
 [project.scripts]
 agent-pipeline = "pipeline.cli:main"
 
 [tool.setuptools]
-packages = ["pipeline"]
+packages = ["pipeline", "bench"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
+addopts = "-m \"not ollama\" --cov=pipeline --cov=bench --cov-report=term-missing --cov-fail-under=85"
+markers = ["ollama: needs a local Ollama server; deselected by default, run with: pytest -m ollama"]
+
+[tool.coverage.run]
+branch = true
+
+[tool.ruff]
+line-length = 100
+target-version = "py310"
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "I", "B", "UP", "SIM", "RUF", "PL", "D", "BLE"]
+ignore = ["D105", "D107", "PLR0913", "PLR2004"]
+
+[tool.ruff.lint.pylint]
+max-statements = 60
+
+[tool.ruff.lint.pydocstyle]
+convention = "pep257"
+
+[tool.ruff.lint.per-file-ignores]
+"tests/*" = ["D", "PLR2004"]
+"eval/*" = ["D", "E402"]
+
+[tool.mypy]
+files = ["pipeline", "bench"]
+python_version = "3.10"
+strict = true
+warn_unreachable = true
+
+[[tool.mypy.overrides]]
+module = ["matplotlib", "matplotlib.*"]
+ignore_missing_imports = true

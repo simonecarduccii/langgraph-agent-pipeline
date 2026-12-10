@@ -1,0 +1,99 @@
+{
+  "code": "HEAD 0d67471 (before the interview polish), measured 2026-12-10 before any change",
+  "baseline": {
+    "fake_acceptance": 1.0,
+    "fail_demo_acceptance": 0.67,
+    "mean_retries": 0,
+    "parallel_seconds_per_goal": 0.33,
+    "sequential_seconds_per_goal": 0.76,
+    "speedup": 2.3
+  },
+  "scope": "existing eval/run_eval.py; 5 goals x parallel/sequential",
+  "fake": {
+    "acceptance": 1.0,
+    "seconds_per_goal": 0.33,
+    "sequential_seconds_per_goal": 0.76,
+    "retries_per_goal": 0.0,
+    "speedup": 2.3
+  },
+  "fake_fail_demo": {
+    "acceptance": 0.67,
+    "seconds_per_goal": 0.55,
+    "sequential_seconds_per_goal": 0.75,
+    "retries_per_goal": 2.0,
+    "speedup": 1.4,
+    "note": "measured with the original eval/run_eval.py on a pristine HEAD copy"
+  },
+  "ollama": {
+    "model": "qwen3:8b",
+    "think": "default (on)",
+    "acceptance": 1.0,
+    "seconds_per_goal": 203.2,
+    "retries_per_goal": 0.4,
+    "jobs": 15,
+    "runs": 5,
+    "per_goal": [
+      {
+        "goal": "Plan a community vegetable garden",
+        "seconds": 154.0,
+        "jobs": 3,
+        "accepted": 3,
+        "retries": 0,
+        "scores": [
+          9,
+          9,
+          9
+        ]
+      },
+      {
+        "goal": "Explain how home solar panels work",
+        "seconds": 167.5,
+        "jobs": 3,
+        "accepted": 3,
+        "retries": 0,
+        "scores": [
+          10,
+          10,
+          10
+        ]
+      },
+      {
+        "goal": "Improve onboarding for new engineers",
+        "seconds": 179.1,
+        "jobs": 3,
+        "accepted": 3,
+        "retries": 0,
+        "scores": [
+          8,
+          9,
+          8
+        ]
+      },
+      {
+        "goal": "Design a four-week study schedule",
+        "seconds": 241.5,
+        "jobs": 3,
+        "accepted": 3,
+        "retries": 0,
+        "scores": [
+          7,
+          9,
+          9
+        ]
+      },
+      {
+        "goal": "Reduce household food waste",
+        "seconds": 273.7,
+        "jobs": 3,
+        "accepted": 3,
+        "retries": 2,
+        "scores": [
+          10,
+          10,
+          8
+        ]
+      }
+    ],
+    "note": "parallel only; shared local Ollama server, other jobs may have been using it"
+  }
+}
