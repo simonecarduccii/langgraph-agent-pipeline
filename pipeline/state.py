@@ -25,6 +25,7 @@ class WorkerInput(TypedDict):
     goal: str
     job: Job
     attempt: int
+    feedback: str  # judge's reason for rejecting the previous attempt ("" on attempt 0)
 
 
 class JudgeInput(WorkerInput):

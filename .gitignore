@@ -6,3 +6,16 @@ __pycache__/
 .pytest_cache/
 *trace*.json
 .env
+.coverage
+coverage.xml
+htmlcov/
+.mypy_cache/
+.ruff_cache/
+# embeddings, vector indexes and model files never belong in the repo
+*.faiss
+*.index
+*.npy
+*.npz
+*.pkl
+*.gguf
+chroma/
