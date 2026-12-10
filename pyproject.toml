@@ -1,0 +1,23 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "langgraph-agent-pipeline"
+version = "0.1.0"
+description = "Planner -> parallel workers -> LLM judge with bounded retries -> fan-in, on LangGraph"
+readme = "README.md"
+requires-python = ">=3.10"
+dependencies = ["langgraph>=0.6"]
+
+[project.optional-dependencies]
+test = ["pytest>=8"]
+
+[project.scripts]
+agent-pipeline = "pipeline.cli:main"
+
+[tool.setuptools]
+packages = ["pipeline"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
