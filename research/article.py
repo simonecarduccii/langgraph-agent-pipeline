@@ -19,6 +19,7 @@ QUESTION_TEMPLATE = (
     "Chi è {topic}? Raccogli i fatti per un articolo di Bohème, rivista di cultura e arte: "
     "formazione, opere e progetti principali, mostre, premi e temi del lavoro."
 )
+ROLE_LABELS = {"sentence": "frase", "headline": "titolo", "subtitle": "sottotitolo"}
 ORIGINS = {
     "wikipedia.org": "Wikipedia",
     "wikidata.org": "Wikidata",
@@ -89,12 +90,15 @@ def render_markdown(
     def cite(sources: list[str]) -> str:
         return "".join(f"[{numbers[s]}]" for s in sources if s in numbers) or "[senza fonte]"
 
-    kept = [c for c in checks if c["supported"]]
-    lines = [
-        f"# {final.get('answer') or topic}",
-        "",
+    kept = [c for c in checks if c["supported"] and c.get("role", "sentence") == "sentence"]
+    confirmed = sum(1 for c in checks if c["supported"])
+    lines = [f"# {final.get('answer') or topic}", ""]
+    if final.get("subtitle"):
+        lines += [f"**{final['subtitle']}**", ""]
+    lines += [
         f"*Bozza per Bohème. Ricerca: {topic}. Generata il {date.today().isoformat()} "
-        f"con {model}. Frasi confermate dal verificatore: {len(kept)} su {len(checks)}.*",
+        f"con {model}. Parti confermate dal verificatore (titolo, sottotitolo e frasi): "
+        f"{confirmed} su {len(checks)}.*",
         "",
     ]
     if candidate:
@@ -112,17 +116,20 @@ def render_markdown(
         "",
         "## Scheda delle verifiche",
         "",
-        "Ogni frase della bozza è stata confrontata con il testo della fonte che cita.",
+        "Titolo, sottotitolo e ogni frase sono stati confrontati con il testo delle fonti: prima "
+        "un controllo automatico (numeri e nomi devono comparire nella fonte), poi il modello, "
+        "che deve citare il passo della fonte. Un titolo non confermato è sostituito dal tema.",
         "",
-        "| # | Frase | Fonti | Esito | Motivazione del verificatore |",
-        "|---|---|---|---|---|",
+        "| # | Parte | Testo | Fonti | Esito | Motivazione del verificatore |",
+        "|---|---|---|---|---|---|",
     ]
     for i, check in enumerate(checks, start=1):
         outcome = "confermata" if check["supported"] else "**tolta**"
         source_ids = cite(check["sources"])
         text = check["text"].replace("|", "/")
         reason = str(check["reason"]).replace("|", "/")
-        lines.append(f"| {i} | {text} | {source_ids} | {outcome} | {reason} |")
+        part = ROLE_LABELS.get(check.get("role", "sentence"), "frase")
+        lines.append(f"| {i} | {part} | {text} | {source_ids} | {outcome} | {reason} |")
     lines += [
         "",
         "## Prima di pubblicare",

@@ -18,6 +18,7 @@ from langgraph.types import Command
 from pipeline.trace import Trace
 from research.graph import ResearchConfig, build_research_graph
 from research.llm import ChatLLM
+from research.retrieval import Retriever
 from research.state import StepRecord
 from research.tools import Toolbox
 
@@ -84,6 +85,7 @@ class ResearchSession:
         trace_path: str | Path | None = None,
         config: ResearchConfig | None = None,
         trace: Trace | None = None,
+        retriever: Retriever | None = None,
     ) -> None:
         self.llm = llm
         self.tools = tools
@@ -97,7 +99,9 @@ class ResearchSession:
             saver = SqliteSaver(self._conn)
         else:
             saver = InMemorySaver()
-        self.graph = build_research_graph(llm, tools, self.trace, self.config, saver)
+        self.graph = build_research_graph(
+            llm, tools, self.trace, self.config, checkpointer=saver, retriever=retriever
+        )
 
     def close(self) -> None:
         """Close the SQLite connection, if any."""

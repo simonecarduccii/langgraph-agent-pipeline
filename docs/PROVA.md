@@ -13,6 +13,7 @@ Nel Terminale, dalla cartella del progetto:
 python3 -m venv .venv && source .venv/bin/activate
 pip install -e '.[dev]'
 ollama pull qwen3:8b          # se Ollama non è aperto: apri l'app Ollama
+ollama pull nomic-embed-text  # per scegliere i passi delle fonti (senza, usa solo le parole)
 ```
 
 ## Il comando
@@ -21,7 +22,7 @@ ollama pull qwen3:8b          # se Ollama non è aperto: apri l'app Ollama
 python -m research article --topic "Marinella Senatore"
 ```
 
-Ci mette circa due minuti. Al posto del nome puoi scrivere qualsiasi artista o tema.
+Ci mette due o tre minuti (la prima volta anche di più: calcola gli embedding dei testi). Al posto del nome puoi scrivere qualsiasi artista o tema.
 
 Per partire da una candidatura della coda di boheme-scout invece che da un nome:
 
@@ -49,57 +50,73 @@ ferma, mostra fatti e fonti e ti dice come continuare
 (`python -m research resume <thread> --approve --out bozza.md`, oppure `--feedback "cerca anche…"`).
 Lo stato è salvato in `runs/research.sqlite`, quindi puoi chiudere il Terminale e riprendere dopo.
 
-## Caso reale: Marinella Senatore (11 dicembre 2026)
+## Caso reale: Marinella Senatore (11 dicembre 2026, verificatore a due stadi)
 
 Comando lanciato: `python -m research article --topic "Marinella Senatore"`, Ollama con
-`qwen3:8b` sul Mac, 9 chiamate al modello, circa 8.000 token, 2 minuti, $0.00 (≈ $0,011 ai
-prezzi di riferimento). Estratto del file `runs/articoli/marinella-senatore.md`, copiato senza
-modifiche:
+`qwen3:8b` e `nomic-embed-text` sul Mac, circa 3 minuti, $0.00. Estratto del file
+`runs/articoli/marinella-senatore.md`, copiato senza modifiche:
 
-> # Marinella Senatore: un'artista che trasforma lo spazio e il tempo
+> # Marinella Senatore, un'artista visuale italiana
 >
-> *Bozza per Bohème. Ricerca: Marinella Senatore. Generata il 2026-12-11 con qwen3:8b. Frasi
-> confermate dal verificatore: 6 su 6.*
+> **Marinella Senatore ha vinto il Maxxi Prize nel 2014**
 >
-> Marinella Senatore è un'artista visuale italiana. [1] Ha esposto in varie città tra cui Roma,
-> Berlino, Madrid e Torino. [2] Ha partecipato a mostre come We Rise by Lifting Others nel 2020. [3]
-> Ha esposto nel 2023 a Villa Stuck a Monaco di Baviera. [2] Ha esposto nel 2025 all'Estorick
-> Collection a Londra. [2] Ha esposto nel 2026 come parte dell'Italian Capital of Culture. [2]
+> *Bozza per Bohème. Ricerca: Marinella Senatore. Generata il 2026-12-11 con qwen3:8b. Parti
+> confermate dal verificatore (titolo, sottotitolo e frasi): 6 su 8.*
+>
+> Marinella Senatore è un'artista visuale italiana. [1] Marinella Senatore è nata nel 1977. [2]
+> Marinella Senatore ha ricevuto il Dena Foundation Fellowship nel 2009. [2] Marinella Senatore
+> ha vinto il Maxxi Prize nel 2014. [2]
 >
 > ## Fonti
 >
 > 1. [Marinella Senatore (Wikidata)](https://www.wikidata.org/wiki/Q17198700), Wikidata
 > 2. [Marinella Senatore](https://en.wikipedia.org/wiki/Marinella_Senatore), Wikipedia (en)
-> 3. [Arturo Galansino](https://it.wikipedia.org/wiki/Arturo_Galansino), Wikipedia (it)
 >
 > ## Scheda delle verifiche
 >
-> | # | Frase | Fonti | Esito | Motivazione del verificatore |
-> |---|---|---|---|---|
-> | 1 | Marinella Senatore è un'artista visuale italiana. | [1] | confermata | La fonte esplicitamente afferma che Marinella Senatore è un'artista visuale italiana. |
-> | 2 | Ha esposto in varie città tra cui Roma, Berlino, Madrid e Torino. | [2] | confermata | La prova esplicita che Marinella Senatore ha esposto in varie città tra cui Roma, Berlino, Madrid e Torino. |
-> | 3 | Ha partecipato a mostre come We Rise by Lifting Others nel 2020. | [3] | confermata | L'evidenza esplicita che Arturo Galansino ha partecipato alla mostra 'We Rise by Lifting Others' nel 2020. |
-> | … | | | | |
+> | # | Parte | Testo | Fonti | Esito | Motivazione del verificatore |
+> |---|---|---|---|---|---|
+> | 1 | frase | Marinella Senatore è un'artista visuale italiana. | [1] | confermata | Confermata: la fonte dice «Marinella Senatore: artista visuale italiana.». |
+> | 2 | frase | Marinella Senatore è nata nel 1977. | [2] | confermata | Confermata: la fonte dice «Marinella Senatore (born 1977) is an Italian visual artist.». |
+> | 3 | frase | Marinella Senatore ha esposto nel 2011 al Museo di Arte Contemporanea di Roma. | [2] | **tolta** | Non confermata: Museo, Arte, Contemporanea, Roma non compare nelle fonti citate. |
+> | 4 | frase | Marinella Senatore ha ricevuto il Dena Foundation Fellowship nel 2009. | [2] | confermata | Confermata: la fonte dice «2009: Dena Foundation Fellowship». |
+> | 5 | frase | Marinella Senatore ha partecipato a mostre in diversi paesi tra cui Italia, Germania e Spagna. | [2] | **tolta** | Non confermata: Italia, Germania, Spagna non compare nelle fonti citate. |
+> | 6 | frase | Marinella Senatore ha vinto il Maxxi Prize nel 2014. | [2] | confermata | Confermata: la fonte dice «2014: Maxxi Prize.». |
+> | 7 | titolo | Marinella Senatore, un'artista visuale italiana | [1][2] | confermata | Confermata: la fonte dice «Marinella Senatore: artista visuale italiana.». |
+> | 8 | sottotitolo | Marinella Senatore ha vinto il Maxxi Prize nel 2014 | [1][2] | confermata | Confermata: la fonte dice «2014: Maxxi Prize.». |
 
-Ho ricontrollato a mano sulle fonti: le date e i luoghi sono giusti (Torino è il Castello di
-Rivoli, 2013; L'Aquila capitale italiana della cultura 2026), e la mostra del 2020 compare nella
-pagina di Arturo Galansino tra quelle da lui curate. Però la **motivazione della frase 3 è
-sbagliata** (dice che a partecipare è Galansino): il verificatore ha dato l'esito giusto con un
-ragionamento sbagliato. È il motivo per cui il prossimo passo è un verificatore più severo.
+(Le motivazioni delle righe 3 e 5 sono state scritte prima di una correzione di forma: ora
+dicono «nomi assenti dalle fonti citate: …».)
 
-Seconda prova, dalla coda di boheme-scout (candidatura "Adji Dieye", bando GFI #14): delle 5
-frasi scritte il verificatore ne ha **tolte 4** ("Ha ricevuto riconoscimenti…", "Ha partecipato
-a diverse mostre in Europa e negli Stati Uniti", ecc.) perché l'unica fonte trovata, Wikidata, dice
-solo "fotografa senegalese". La bozza finale ha una sola frase: corretto, ma poco utile. Serve
-una ricerca più ampia (per esempio il sito dell'artista, se c'è e se `robots.txt` lo permette).
+Cosa è cambiato rispetto alla prima prova:
+
+- **Ogni motivazione corrisponde all'esito e cita il passo della fonte.** Il verificatore deve
+  copiare la frase della fonte; la motivazione è costruita da quella, non scritta liberamente dal
+  modello. Nella prima prova una motivazione attribuiva la mostra ad Arturo Galansino pur
+  confermando la frase: ora non può più succedere.
+- **Titolo e sottotitolo sono verificati come le frasi** (righe 7 e 8). Un titolo non confermato
+  viene sostituito dal nome del tema.
+- **Il controllo automatico è severo**: le frasi 3 e 5 sono vere (la fonte inglese elenca il
+  Museum of Contemporary Art of Rome nel 2011 e mostre a Berlino e Madrid), ma i nomi sono
+  tradotti in italiano e non compaiono nella fonte, quindi vengono tolte. Meglio una frase vera
+  in meno che una falsa in più; per recuperarle basta aprire la fonte [2].
+
+Seconda prova, dalla coda di boheme-scout (candidatura "Adji Dieye", bando GFI #14, prima del
+verificatore a due stadi): delle 5 frasi scritte ne sono state **tolte 4** ("Ha ricevuto
+riconoscimenti…", "Ha partecipato a diverse mostre in Europa e negli Stati Uniti", ecc.) perché
+l'unica fonte trovata, Wikidata, dice solo "fotografa senegalese". La bozza finale ha una sola
+frase: corretto, ma poco utile. Serve una ricerca più ampia (per esempio il sito dell'artista, se
+c'è e se `robots.txt` lo permette).
 
 ## Cose da sapere
 
 - **La bozza è un punto di partenza.** Le frasi confermate sono confermate *dalla fonte citata*:
   se la fonte sbaglia, sbaglia anche la bozza. Apri i link prima di pubblicare.
-- **Il titolo non è verificato** (nella seconda prova parla di "identità, memoria e cultura
-  africana", che nessuna fonte dice). Va riletto a mano.
-- **Il verificatore oggi è indulgente**: usa lo stesso modello che scrive. Le frasi vaghe o
-  inventate le toglie (seconda prova), ma può confermare con motivazioni sbagliate (prima prova).
+- **Il verificatore lavora in due stadi**: prima un controllo senza modello (ogni numero, e i nomi,
+  devono comparire nella fonte citata), poi il modello, che deve citare il passo e dire se la
+  frase è confermata, contraddetta o assente. Su un set di frasi etichettate costruito da HotpotQA
+  è molto più preciso del primo verificatore (numeri nel README), ma non è perfetto.
+- **Nomi tradotti** (Roma/Rome, Monaco di Baviera/Munich) possono far togliere frasi vere quando
+  la fonte è in inglese e la bozza in italiano.
 - **Artisti senza pagina Wikipedia** danno bozze corte: il programma non inventa per riempire.
 - Se compare `Ollama model 'qwen3:8b' not reachable`, apri l'app Ollama e rilancia.

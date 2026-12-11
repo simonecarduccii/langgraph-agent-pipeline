@@ -213,10 +213,10 @@ flowchart LR
 | Agent | Role |
 |---|---|
 | `researcher` | Asks the model for entity-style search queries, then calls real tools: Wikipedia search + plain-text article (any language edition, `--wiki-lang it`), Wikidata entity search, arXiv search, and `--url` pages. Sources get ids `S1…S12`. |
-| `analyst` | Ranks passages of all sources (BM25-style), extracts short facts with source ids, and names what is still missing. A missing fact sends the graph back to the researcher (multi-hop), up to `max_hops`. |
+| `analyst` | Ranks passages of all sources (BM25-style fused with `nomic-embed-text` embeddings, see below), extracts short facts with source ids, and names what is still missing. A missing fact sends the graph back to the researcher (multi-hop), up to `max_hops`. |
 | `approval` | `interrupt()`: the run pauses with the notes and sources. A human approves, asks for more research (feedback goes to the researcher) or rejects. Skipped with `--auto-approve` and in evaluation. |
-| `writer` | Writes the answer or article draft from the notes and passages; every sentence carries its source ids. On a revision it gets the verifier's reasons. |
-| `verify` | One parallel branch per sentence (`Send`). It re-reads the passages of the cited sources and decides "supported" or not. A sentence with no valid citation is rejected without an LLM call; an unparseable or failed check counts as unsupported. |
+| `writer` | Writes the answer or article draft from the notes and passages; every sentence carries its source ids. For an article it also writes a headline and a subtitle, which are verified like sentences (against every source the body cites); an unverified headline is replaced by the topic. On a revision it gets the verifier's reasons. |
+| `verify` | One parallel branch per sentence (`Send`), two stages (`research/verifier.py`). **Stage 1, no model:** every number of the sentence must occur in the cited sources, and its names too (all of them when sentence and source share a language, half when they do not, since place names get translated). **Stage 2, the model:** a contradiction-oriented prompt asks for the evidence sentence word for word (`quote`), whether it is about the same subject, and `supports` / `contradicts` / `not_mentioned` as JSON. "Supported" needs `supports`, the right subject, a quote that really is in the source and that contains the sentence's numbers (and, same language, its names). The reason is built from these fields, so it always matches the outcome and quotes the source. No citation, unparseable answer or error means unsupported. |
 | `verdict` | Deferred fan-in. Unsupported sentences go back to the writer with the reasons (up to `max_revisions`); after that they are **dropped** from the final text and listed as removed. |
 
 **Sources and tools.** All sources are open: Wikipedia and Wikidata through the MediaWiki
@@ -278,6 +278,48 @@ It searches it.wikipedia first, then en.wikipedia and Wikidata (`--wiki-lang`, `
 reads the candidate's website from the queue when robots.txt allows it, and writes Markdown with
 the body cited as `[1] [2]`, the numbered sources and one row per sentence with the verifier's
 outcome and reason. `--review` pauses for approval of the notes as in `start`.
+
+**Retrieval.** Passages (about 120 words) are ranked twice: by BM25-style term overlap and by
+cosine similarity of `nomic-embed-text` embeddings from the local Ollama (`search_query:` /
+`search_document:` prefixes); the two orders are merged by reciprocal rank fusion
+(`research/retrieval.py`). Embeddings are cached in `data/cache/embeddings/` (git-ignored). If
+the model is not installed, or a call fails, ranking falls back to the lexical order;
+`--retrieval lexical` forces it.
+
+### Evaluation of the verifier
+
+A verifier that accepts everything is worthless, so it is measured on its own labelled set
+(`research/verifier_eval.py`). From 80 HotpotQA rows (own seed 4242, disjoint from the
+question subset) it takes a gold **supporting sentence** with its paragraph as evidence
+(label: supported), and one **perturbed** claim per row (label: unsupported), cycling over:
+a changed number, a name swapped with another name *from the same paragraph* (word matching
+cannot see it), a name swapped with a distractor article's title, and the true sentence
+checked against a distractor paragraph. 20 rows (40 claims) are dev, used while writing the
+prompt and the stage-2 rules; the other 60 rows (120 claims) are test.
+
+```bash
+python -m research.verifier_eval build           # data/verifier/claims.json (git-ignored)
+python -m research.verifier_eval run --split test
+```
+
+Results on the 120 test claims (`qwen3:8b`; 95% bootstrap intervals over claims, 2,000
+resamples). Raw numbers: `eval/verifier_results.json`.
+
+| Verifier | Precision (supported) | Recall (supported) | Accuracy | Reason matches outcome | LLM calls / claim |
+|---|---:|---:|---:|---:|---:|
+| First version (one free-form LLM judgement) | 0.68 [0.58, 0.78] | **1.00** | 0.77 [0.68, 0.84] | not checkable (free text) | 1.00 |
+| Stage 1 only (numbers and names) | 0.73 [0.63, 0.83] | 0.98 | 0.81 [0.74, 0.88] | 100% | 0 |
+| **Two stages** | **0.89 [0.82, 0.96]** | 0.98 [0.94, 1.00] | **0.93 [0.88, 0.98]** | **100%** | 0.68 |
+
+Rejection rate of the unsupported claims, by perturbation (first version → two stages):
+changed number 71% → 100%, name swapped inside the paragraph 10% → 70%, name from another
+article 50% → 94%, wrong evidence 100% → 100%. One true sentence out of 60 was rejected.
+The two-stage verifier is also cheaper: a third of the claims never reach the model.
+"Reason matches outcome" is checked on every claim: a supported verdict's reason starts with
+"Supported"/"Confermata" and quotes a passage that is really in the evidence; any other starts
+with "Not supported"/"Non confermata". Limits: the perturbations are synthetic and single-edit;
+paraphrased or partly true claims are harder, and the labels were not checked by hand (a swap
+can occasionally produce a sentence that happens to be true).
 
 ### Evaluation: multi-agent graph vs single agent
 

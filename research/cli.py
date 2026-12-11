@@ -33,6 +33,7 @@ from research.article import candidate_urls, load_candidate, question_for, rende
 from research.graph import ResearchConfig
 from research.http import PoliteFetcher
 from research.llm import DEFAULT_REFERENCE, REFERENCE_PRICES, ChatLLM, OllamaChat
+from research.retrieval import make_retriever
 from research.runner import KINDS, Outcome, ResearchSession
 from research.tools import Toolbox
 
@@ -47,6 +48,12 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument("--model", default=None, help="Ollama model (default: qwen3:8b)")
     parser.add_argument("--reference", default=DEFAULT_REFERENCE, choices=sorted(REFERENCE_PRICES))
     parser.add_argument("--report", default=None, help="write the outcome as JSON here")
+    parser.add_argument(
+        "--retrieval",
+        default="hybrid",
+        choices=["hybrid", "lexical"],
+        help="passage ranking: lexical + nomic-embed-text, or lexical only",
+    )
     sub = parser.add_subparsers(dest="command", required=True)
 
     start = sub.add_parser("start", help="start a new research thread")
@@ -174,8 +181,14 @@ def main(argv: list[str] | None = None, llm: ChatLLM | None = None) -> int:
             args.command == "article" and not args.review
         )
         config = ResearchConfig(auto_approve=auto, reference=args.reference)
+        retriever = make_retriever(args.retrieval) if args.command != "status" else None
         with ResearchSession(
-            llm, tools, db_path=args.db, trace_path=args.trace_path, config=config
+            llm,
+            tools,
+            db_path=args.db,
+            trace_path=args.trace_path,
+            config=config,
+            retriever=retriever,
         ) as session:
             if args.command == "start":
                 outcome = session.start(

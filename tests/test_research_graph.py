@@ -51,8 +51,12 @@ def test_full_run_hops_verifies_and_revises(tmp_path):
     agents = summarize_steps(out.steps)["per_agent"]
     assert agents["researcher"]["steps"] == 2 and agents["analyst"]["steps"] == 2
     assert agents["writer"]["steps"] == 2 and agents["verifier"]["steps"] == 5
-    assert all(step["cost_usd"] == 0 and step["reference_cost_usd"] > 0 for step in out.steps)
-    assert out.metrics["totals"]["llm_calls"] == 11
+    assert all(step["cost_usd"] == 0 for step in out.steps)
+    # the Grammy sentence names something absent from its source: rejected by stage 1, no LLM call
+    free = [s for s in out.steps if s["agent"] == "verifier" and s["llm_calls"] == 0]
+    assert len(free) == 1 and free[0]["reference_cost_usd"] == 0
+    assert all(s["reference_cost_usd"] > 0 for s in out.steps if s["llm_calls"])
+    assert out.metrics["totals"]["llm_calls"] == 10
 
 
 def test_pause_and_resume_from_a_new_process(tmp_path):
@@ -157,7 +161,10 @@ def test_seed_urls_are_read_and_blocked_ones_reported(tmp_path):
             seed_urls=["https://example.org/seed", "https://example.org/blocked"],
         )
     assert tools.read_urls == ["https://example.org/seed", "https://example.org/blocked"]
-    assert out.final["status"] == "verified"
+    # the seed page becomes S1, so the scripted writer's citations now point at the wrong
+    # sources: stage 1 of the verifier catches it without asking the model
+    assert out.final["status"] != "verified"
+    assert any(c["stage"] == "anchors" and not c["supported"] for c in out.final["checks"])
     events = json.loads((tmp_path / "trace.json").read_text())
     assert any("robots.txt" in e["dettaglio"] for e in events if e["type"] == "fallimento")
 

@@ -72,9 +72,16 @@ def writer(prompt: str) -> str:
 
 
 def verifier(prompt: str) -> str:
-    claim = prompt.split("Claim:")[1].split("\n", maxsplit=1)[0]
-    supported = "Grammy" not in claim
-    return json.dumps({"supported": supported, "reason": "checked against the evidence"})
+    claim = prompt.split("Claim:")[1].split("\n", maxsplit=1)[0].strip()
+    if "Grammy" in claim:
+        return json.dumps(
+            {
+                "quote": "The band toured Europe in 2005.",
+                "subject_ok": True,
+                "relation": "contradicts",
+            }
+        )
+    return json.dumps({"quote": claim, "subject_ok": True, "relation": "supports"})
 
 
 def scripted(**overrides: object) -> ScriptedLLM:

@@ -15,8 +15,10 @@ from dataclasses import dataclass, field
 from typing import Any
 
 from research.llm import ChatLLM, Completion, parse_json_object, reference_cost
+from research.retrieval import LexicalRetriever, Retriever
 from research.state import Claim, Note, Source, StepRecord
-from research.text import Passage, passages, rank
+from research.text import Passage, passages
+from research.verifier import Check, check_claim, make_check
 
 RESEARCHER_PROMPT = """ROLE: researcher
 You plan searches in an encyclopedia for a research question. Propose at most {k} \
@@ -49,7 +51,8 @@ WRITER_TASKS = {
         "Write a short article draft (5 to 8 sentences) for Bohème, a magazine about "
         "culture and the arts: flowing prose for a general reader, without starting every "
         "sentence with the same name; one fact per sentence. Put a one-line headline in "
-        '"answer".'
+        '"answer" and a one-sentence subtitle in "subtitle"; both must only use facts that '
+        "your sentences state."
     ),
 }
 
@@ -66,22 +69,12 @@ Notes:
 Passages:
 {passages}
 {feedback}Reply only with JSON: \
-{{"answer": "...", "sentences": [{{"text": "...", "sources": ["S1"]}}]}}"""
+{{"answer": "...",{subtitle} "sentences": [{{"text": "...", "sources": ["S1"]}}]}}"""
 
-WRITER_FEEDBACK = """A fact checker rejected these sentences of your previous draft:
+WRITER_FEEDBACK = """A fact checker rejected these parts of your previous draft:
 {items}
 Rewrite the draft: fix them using only the passages, or remove them.
 """
-
-VERIFIER_PROMPT = """ROLE: verifier
-You are a strict fact checker. Decide whether the evidence explicitly states the \
-claim. Paraphrases are fine; facts that are missing from the evidence or \
-contradict it are not supported, and so are statements about what the sources \
-do or do not mention.
-Claim: {claim}
-Evidence:
-{evidence}
-Reply only with JSON: {{"supported": true or false, "reason": "<one sentence in {language}>"}}"""
 
 _SOURCE_ID = re.compile(r"S\d+")
 _CITATION = re.compile(r"\s*\[S\d+(?:[^\]]*)\]")
@@ -217,8 +210,9 @@ def write(
         notes=note_lines or "(none)",
         passages=format_passages(selected),
         feedback=feedback,
+        subtitle=' "subtitle": "...",' if kind == "article" else "",
     )
-    data = parse_json_object(meter.ask(prompt, 500).text) or {}
+    data = parse_json_object(meter.ask(prompt, 600).text) or {}
     claims: list[Claim] = []
     raw = data.get("sentences", [])
     for item in raw if isinstance(raw, list) else []:
@@ -228,28 +222,61 @@ def write(
                     id=len(claims),
                     text=_CITATION.sub("", str(item["text"])).strip(),
                     sources=source_ids(item.get("sources", []), valid),
+                    role="sentence",
                 )
             )
-    return str(data.get("answer") or "").strip(), claims
+    answer = _CITATION.sub("", str(data.get("answer") or "")).strip()
+    if kind == "article":
+        # headline and subtitle are checked like sentences, against every cited source
+        cited = list(dict.fromkeys(s for c in claims for s in c["sources"]))
+        subtitle = _CITATION.sub("", str(data.get("subtitle") or "")).strip()
+        for role, text in (("headline", answer), ("subtitle", subtitle)):
+            if text:
+                claims.append(Claim(id=len(claims), text=text, sources=cited, role=role))
+    return answer, claims
 
 
 def verify(
-    meter: Meter, claim: Claim, sources: list[Source], language: str = "English"
-) -> tuple[bool, str]:
-    """Check one claim against the passages of the sources it cites."""
+    meter: Meter,
+    claim: Claim,
+    sources: list[Source],
+    *,
+    subject: str,
+    language: str = "English",
+    retriever: Retriever | None = None,
+) -> Check:
+    """Two-stage check of one claim against the sources it cites (see :mod:`research.verifier`)."""
     cited = [s for s in sources if s["id"] in claim["sources"]]
     if not cited:
-        return False, "the sentence cites no known source"
-    evidence = rank(claim["text"], all_passages(cited), top=3)
-    prompt = VERIFIER_PROMPT.format(
-        claim=claim["text"], evidence=format_passages(evidence), language=language
+        return make_check("no_source", "anchors", language=language)
+    picker = retriever or LexicalRetriever()
+    evidence = picker.rank(claim["text"], all_passages(cited), top=4)
+    return check_claim(
+        meter,
+        claim["text"],
+        evidence=format_passages(evidence),
+        full_text="\n".join(s["text"] for s in cited),
+        subject=subject,
+        language=language,
+        strict=all(source_language(s["url"]) == language_code(language) for s in cited),
     )
-    data = parse_json_object(meter.ask(prompt, 96).text)
-    if data is None or not isinstance(data.get("supported"), bool):
-        return False, "verifier answer could not be parsed; treated as unsupported"
-    return bool(data["supported"]), str(data.get("reason") or "").strip() or "n/a"
+
+
+LANGUAGE_CODES = {"english": "en", "italian": "it", "italiano": "it", "inglese": "en"}
+
+
+def language_code(language: str) -> str:
+    """``"Italian"`` -> ``"it"``; unknown names map to their first two letters."""
+    return LANGUAGE_CODES.get(language.lower(), language.lower()[:2])
+
+
+def source_language(url: str) -> str:
+    """Language edition of a Wikipedia URL (``it.wikipedia.org`` -> ``it``), else ``""``."""
+    host = url.split("/")[2] if url.count("/") >= 2 else ""
+    return host.split(".")[0] if host.endswith("wikipedia.org") else ""
 
 
 def render(claims: list[Claim]) -> str:
-    """Join claims into text with ``[S1]`` citation markers."""
-    return " ".join(f"{c['text']} [{', '.join(c['sources'])}]" for c in claims)
+    """Join the body sentences into text with ``[S1]`` citation markers."""
+    body = [c for c in claims if c.get("role", "sentence") == "sentence"]
+    return " ".join(f"{c['text']} [{', '.join(c['sources'])}]" for c in body)

@@ -14,12 +14,16 @@ from research import cli, dataset, evaluate
 from research.article import origin_label, render_markdown, slug
 from research.graph import ResearchConfig
 from research.http import FetchError
+from research.retrieval import LexicalRetriever
 
 
 @pytest.fixture
 def offline_tools(monkeypatch):
     monkeypatch.setattr(cli, "Toolbox", lambda *a, **k: FakeTools())
     monkeypatch.setattr(evaluate, "Toolbox", lambda *a, **k: FakeTools())
+    # never reach a real Ollama for embeddings from the test suite
+    monkeypatch.setattr(cli, "make_retriever", lambda kind: LexicalRetriever())
+    monkeypatch.setattr(evaluate, "make_retriever", lambda kind: LexicalRetriever())
 
 
 def test_cli_start_pause_resume_status(tmp_path, offline_tools, capsys):
@@ -289,8 +293,8 @@ def test_article_markdown_lists_dropped_sentences():
     md = render_markdown("Tema", final, model="m")
     assert "Vero | sì. [1]" in md and "Falso." not in md.split("## Fonti")[0]
     assert "2. [B](https://www.wikidata.org/wiki/Q2), Wikidata" in md
-    assert "| 2 | Falso. | [2] | **tolta** | non c'è |" in md
-    assert "| 3 | Senza fonte. | [senza fonte] |" in md
+    assert "| 2 | frase | Falso. | [2] | **tolta** | non c'è |" in md
+    assert "| 3 | frase | Senza fonte. | [senza fonte] |" in md
     assert "1 su 3" in md
     empty = render_markdown("Tema", {"checks": []}, model="m")
     assert "nessuna frase ha superato" in empty and "(nessuna)" in empty

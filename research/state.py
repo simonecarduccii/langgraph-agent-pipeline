@@ -35,6 +35,7 @@ class Claim(TypedDict):
     id: int
     text: str
     sources: list[str]
+    role: str  # "sentence", or "headline" / "subtitle" of an article
 
 
 class ClaimVerdict(TypedDict):
@@ -44,6 +45,7 @@ class ClaimVerdict(TypedDict):
     claim_id: int
     supported: bool
     reason: str
+    stage: str  # "anchors" (rejected without an LLM call) or "llm"
 
 
 class StepRecord(TypedDict):
@@ -66,6 +68,7 @@ class VerifyInput(TypedDict):
     claim: Claim
     sources: list[Source]
     language: str
+    subject: str
 
 
 class ResearchState(TypedDict, total=False):

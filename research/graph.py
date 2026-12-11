@@ -40,9 +40,10 @@ from research.agents import (
 )
 from research.http import FetchError
 from research.llm import DEFAULT_REFERENCE, ChatLLM
+from research.retrieval import LexicalRetriever, Retriever
 from research.state import ClaimVerdict, Note, ResearchState, Source, VerifyInput
-from research.text import rank
 from research.tools import Toolbox
+from research.verifier import make_check
 
 ResearchGraph = CompiledStateGraph[ResearchState, None, ResearchState, ResearchState]
 
@@ -71,10 +72,14 @@ def build_research_graph(  # noqa: PLR0915 - nodes are closures over shared deps
     tools: Toolbox,
     trace: Trace,
     config: ResearchConfig | None = None,
+    *,
     checkpointer: BaseCheckpointSaver[Any] | None = None,
+    retriever: Retriever | None = None,
 ) -> ResearchGraph:
     """Compile the researcher -> analyst -> approval -> writer <-> verifier graph."""
     cfg = config or ResearchConfig()
+    picker: Retriever = retriever or LexicalRetriever()
+    rank = picker.rank
 
     def meter(agent: str) -> Meter:
         return Meter(agent, llm, cfg.reference)
@@ -219,6 +224,7 @@ def build_research_graph(  # noqa: PLR0915 - nodes are closures over shared deps
                     claim=claim,
                     sources=[s for s in state["sources"] if s["id"] in claim["sources"]],
                     language=state.get("language", "English"),
+                    subject=state["question"],
                 ),
             )
             for claim in claims
@@ -229,9 +235,19 @@ def build_research_graph(  # noqa: PLR0915 - nodes are closures over shared deps
         m = meter("verifier")
         claim = inp["claim"]
         try:
-            supported, reason = verify(m, claim, inp["sources"], inp["language"])
+            check = verify(
+                m,
+                claim,
+                inp["sources"],
+                subject=inp["subject"],
+                language=inp["language"],
+                retriever=picker,
+            )
         except Exception as exc:  # noqa: BLE001 - fault boundary: unverifiable means unsupported
-            supported, reason = False, f"verifier error: {type(exc).__name__}: {exc}"
+            check = make_check(
+                "error", "llm", detail=f"{type(exc).__name__}: {exc}", language=inp["language"]
+            )
+        supported, reason = check.supported, check.reason
         step = m.record()
         trace.emit(
             "output",
@@ -240,7 +256,11 @@ def build_research_graph(  # noqa: PLR0915 - nodes are closures over shared deps
             f"{claim['text']} ({reason}) {describe(step, cfg.reference)}",
         )
         verdict = ClaimVerdict(
-            round=inp["round"], claim_id=claim["id"], supported=supported, reason=reason
+            round=inp["round"],
+            claim_id=claim["id"],
+            supported=supported,
+            reason=reason,
+            stage=check.stage,
         )
         return {"verdicts": [verdict], "steps": [step]}
 
@@ -276,8 +296,15 @@ def build_research_graph(  # noqa: PLR0915 - nodes are closures over shared deps
         revision = state.get("revision", 0)
         verdicts = {v["claim_id"]: v for v in state.get("verdicts", []) if v["round"] == revision}
         claims = state.get("claims", [])
-        kept = [c for c in claims if c["id"] in verdicts and verdicts[c["id"]]["supported"]]
-        dropped = [c for c in claims if c not in kept]
+        passed = [c for c in claims if c["id"] in verdicts and verdicts[c["id"]]["supported"]]
+        kept = [c for c in passed if c.get("role", "sentence") == "sentence"]
+        dropped = [c for c in claims if c not in passed]
+        by_role = {c.get("role"): c for c in passed}
+        headline = [c for c in claims if c.get("role") == "headline"]
+        # an article's headline is shown only if verified; a short answer is kept as is
+        answer = state.get("answer", "")
+        if headline and "headline" not in by_role:
+            answer = ""
         for claim in dropped:
             trace.emit("fallimento", "verifier", f"dropped unsupported claim: {claim['text']}")
         cited = {sid for c in kept for sid in c["sources"]}
@@ -291,7 +318,8 @@ def build_research_graph(  # noqa: PLR0915 - nodes are closures over shared deps
         )
         final = {
             "status": status,
-            "answer": state.get("answer", ""),
+            "answer": answer,
+            "subtitle": by_role["subtitle"]["text"] if "subtitle" in by_role else "",
             "text": render(kept),
             "claims": kept,
             "dropped": dropped,
@@ -306,8 +334,10 @@ def build_research_graph(  # noqa: PLR0915 - nodes are closures over shared deps
                 {
                     "text": c["text"],
                     "sources": c["sources"],
-                    "supported": c in kept,
+                    "role": c.get("role", "sentence"),
+                    "supported": c in passed,
                     "reason": verdicts[c["id"]]["reason"] if c["id"] in verdicts else "not checked",
+                    "stage": verdicts[c["id"]]["stage"] if c["id"] in verdicts else "",
                 }
                 for c in claims
             ],

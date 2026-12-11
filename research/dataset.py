@@ -28,7 +28,10 @@ ROWS_API = "https://datasets-server.huggingface.co/rows"
 DATASET, CONFIG, SPLIT = "hotpotqa/hotpot_qa", "distractor", "validation"
 TOTAL_ROWS = 7405
 SEED = 2026
-DEV_SIZE, TEST_SIZE = 10, 30
+DEV_SIZE, TEST_SIZE = 10, 100
+# The first 40 rows are the original subset (10 dev + 30 test); larger subsets append
+# rows drawn with ``seed + 1`` from the rest, so earlier questions keep their split.
+BASE_SIZE = 40
 DEFAULT_PATH = Path("data/hotpotqa/subset.json")
 
 
@@ -44,17 +47,30 @@ class Question(TypedDict):
 
 
 def sample_offsets(total: int, size: int, seed: int) -> list[int]:
-    """Row offsets of the subset: a seeded sample without replacement."""
-    return random.Random(seed).sample(range(total), size)
+    """Row offsets of the subset: a seeded sample without replacement, stable when it grows."""
+    base = random.Random(seed).sample(range(total), min(size, BASE_SIZE, total))
+    if size <= len(base):
+        return base[:size]
+    taken = set(base)
+    rest = [o for o in range(total) if o not in taken]
+    return base + random.Random(seed + 1).sample(rest, size - len(base))
 
 
-def fetch_row(fetcher: PoliteFetcher, offset: int) -> tuple[Question, int]:
-    """Fetch one row; return it and the split size reported by the server."""
+def fetch_raw_row(fetcher: PoliteFetcher, offset: int) -> tuple[dict[str, Any], int]:
+    """Fetch one full row (context included); return it and the split size."""
     params = {"dataset": DATASET, "config": CONFIG, "split": SPLIT, "offset": offset, "length": 1}
     body = fetcher.get(f"{ROWS_API}?{urllib.parse.urlencode(params)}", kind="api")
     try:
         data = json.loads(body)
-        row = data["rows"][0]["row"]
+        return dict(data["rows"][0]["row"]), int(data["num_rows_total"])
+    except (ValueError, KeyError, IndexError, TypeError) as exc:
+        raise FetchError(f"unexpected datasets-server payload at offset {offset}") from exc
+
+
+def fetch_row(fetcher: PoliteFetcher, offset: int) -> tuple[Question, int]:
+    """Fetch one row; return it and the split size reported by the server."""
+    row, total = fetch_raw_row(fetcher, offset)
+    try:
         titles = list(dict.fromkeys(row["supporting_facts"]["title"]))
         question = Question(
             id=str(row["id"]),
@@ -64,7 +80,7 @@ def fetch_row(fetcher: PoliteFetcher, offset: int) -> tuple[Question, int]:
             level=str(row["level"]),
             supporting_titles=[str(t) for t in titles],
         )
-        return question, int(data["num_rows_total"])
+        return question, total
     except (ValueError, KeyError, IndexError, TypeError) as exc:
         raise FetchError(f"unexpected datasets-server payload at offset {offset}") from exc
 

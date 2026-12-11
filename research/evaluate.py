@@ -37,8 +37,10 @@ from research.dataset import DEFAULT_PATH, Question, load
 from research.graph import ResearchConfig
 from research.http import PoliteFetcher
 from research.llm import DEFAULT_REFERENCE, ChatLLM, OllamaChat
+from research.retrieval import Retriever, make_retriever
 from research.runner import ResearchSession, summarize_steps
 from research.state import StepRecord
+from research.stats import differences, intervals
 from research.text import exact_match, f1_score, normalize_answer
 from research.tools import Toolbox
 
@@ -83,16 +85,19 @@ def run_question(
     tools: Toolbox,
     trace: Trace,
     config: ResearchConfig,
+    retriever: Retriever | None = None,
 ) -> dict[str, Any]:
     """Run one system on one question and score it."""
     start = time.perf_counter()
     steps: list[StepRecord]
     if system == "multi_agent":
-        with ResearchSession(llm, tools, config=config, trace=trace) as session:
+        with ResearchSession(
+            llm, tools, config=config, trace=trace, retriever=retriever
+        ) as session:
             outcome = session.start(question["question"], thread_id=question["id"])
         final, steps = dict(outcome.final or {}), outcome.steps
     else:
-        result = run_baseline(question["question"], llm, tools, trace, config)
+        result = run_baseline(question["question"], llm, tools, trace, config, retriever=retriever)
         steps = result.pop("steps")
         result.pop("seconds")
         final = result
@@ -159,6 +164,7 @@ def evaluate(
     trace: Trace | None = None,
     details: dict[str, dict[str, Any]] | None = None,
     on_record: Callable[[dict[str, Any]], None] | None = None,
+    retriever: Retriever | None = None,
 ) -> dict[str, list[dict[str, Any]]]:
     """Run every system on every question; reuse records already in ``details``."""
     cfg = config or ResearchConfig(auto_approve=True)
@@ -176,7 +182,13 @@ def evaluate(
             if key not in done:
                 try:
                     done[key] = run_question(
-                        system, question, llm=llm, tools=tools, trace=log, config=cfg
+                        system,
+                        question,
+                        llm=llm,
+                        tools=tools,
+                        trace=log,
+                        config=cfg,
+                        retriever=retriever,
                     )
                 except Exception as exc:  # noqa: BLE001 - one failed question must not stop the eval
                     done[key] = {
@@ -205,6 +217,8 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--out", default=str(DEFAULT_SUMMARY))
     parser.add_argument("--details", default=str(DEFAULT_DETAILS))
     parser.add_argument("--reference", default=DEFAULT_REFERENCE)
+    parser.add_argument("--retrieval", default="hybrid", choices=["hybrid", "lexical"])
+    parser.add_argument("--bootstrap", type=int, default=2000, help="bootstrap resamples")
     args = parser.parse_args(argv)
 
     questions = load(args.data, args.split)[: args.limit]
@@ -227,6 +241,7 @@ def main(argv: list[str] | None = None) -> int:
 
     config = ResearchConfig(auto_approve=True, reference=args.reference)
     tools = Toolbox(PoliteFetcher())
+    retriever = make_retriever(args.retrieval)
     results = evaluate(
         questions,
         llm,
@@ -235,19 +250,27 @@ def main(argv: list[str] | None = None) -> int:
         config=config,
         details=details,
         on_record=checkpoint,
+        retriever=retriever,
     )
-    summary = {
+    kw = {"samples": args.bootstrap}
+    summary: dict[str, Any] = {
         "dataset": "HotpotQA distractor validation, fixed seeded subset (research/dataset.py)",
         "split": args.split,
         "model": llm.model,
         "reference_prices": args.reference,
         "machine": f"{platform.system()} {platform.machine()}",
+        "retrieval": getattr(retriever, "name", "lexical"),
         "systems": {system: aggregate(records) for system, records in results.items()},
+        "confidence_95": {system: intervals(records, **kw) for system, records in results.items()},
     }
+    if {"multi_agent", "baseline"} <= results.keys():
+        summary["difference_multi_minus_baseline_95"] = differences(
+            results["multi_agent"], results["baseline"], **kw
+        )
     out = Path(args.out)
     out.parent.mkdir(parents=True, exist_ok=True)
     out.write_text(json.dumps(summary, indent=2) + "\n", encoding="utf-8")
-    print(json.dumps(summary["systems"], indent=2))
+    print(json.dumps({k: summary[k] for k in summary if k != "dataset"}, indent=2))
     return 0
 
 

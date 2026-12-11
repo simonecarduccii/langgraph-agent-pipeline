@@ -15,8 +15,8 @@ from research.agents import Meter, all_passages, describe, plan_queries, render,
 from research.graph import ResearchConfig
 from research.http import FetchError
 from research.llm import ChatLLM
+from research.retrieval import LexicalRetriever, Retriever
 from research.state import Source
-from research.text import rank
 from research.tools import Toolbox
 
 
@@ -29,6 +29,7 @@ def run_baseline(
     *,
     kind: str = "answer",
     language: str = "English",
+    retriever: Retriever | None = None,
 ) -> dict[str, Any]:
     """Answer ``question`` as a single agent; returns the same shape as the graph's final."""
     cfg = config or ResearchConfig()
@@ -50,7 +51,9 @@ def run_baseline(
             if source["url"] not in seen and len(sources) < cfg.max_sources:
                 seen.add(source["url"])
                 sources.append({**source, "id": f"S{len(sources) + 1}"})
-    selected = rank(" ".join([question, *queries]), all_passages(sources), cfg.analyst_passages)
+    selected = (retriever or LexicalRetriever()).rank(
+        " ".join([question, *queries]), all_passages(sources), cfg.analyst_passages
+    )
     answer, claims = write(
         m,
         question=question,
