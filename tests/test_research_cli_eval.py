@@ -11,6 +11,7 @@ from research_fakes import FakeTools, scripted
 
 from pipeline.trace import Trace
 from research import cli, dataset, evaluate
+from research.article import origin_label, render_markdown, slug
 from research.graph import ResearchConfig
 from research.http import FetchError
 
@@ -218,3 +219,81 @@ def test_evaluate_cli(monkeypatch, tmp_path, offline_tools, capsys):
     assert evaluate.main([*args, "--model", "qwen3:8b"]) == 0  # resumes from details
     llm.is_available = lambda: False
     assert evaluate.main(args) == 2
+
+
+QUEUE = {
+    "schema_version": "1.0",
+    "items": [
+        {
+            "id": "wikidata:Q1",
+            "name": "Alpha",
+            "reasons_it": ["lavora con fotografia"],
+            "details": {"website": "https://example.org/seed"},
+        },
+        {"id": "wikidata:Q2", "name": "Beta Records", "details": {}},
+    ],
+}
+
+
+def test_cli_article_from_topic_and_queue(tmp_path, offline_tools, capsys):
+    common = ["--db", str(tmp_path / "s.sqlite"), "--trace-path", str(tmp_path / "t.json")]
+    out = tmp_path / "bozza.md"
+    assert (
+        cli.main([*common, "article", "--topic", "Alpha", "--out", str(out)], llm=scripted()) == 0
+    )
+    text = out.read_text()
+    assert text.startswith("# Gamma Rossi")
+    assert "## Fonti" in text and "1. [Alpha (band)](https://example.org/alpha)" in text
+    assert "## Scheda delle verifiche" in text and "| confermata |" in text
+    assert "**tolta**" not in text  # the Grammy sentence was revised away
+    assert "Bozza con fonti" in capsys.readouterr().out
+
+    queue = tmp_path / "review_queue.json"
+    queue.write_text(json.dumps(QUEUE))
+    out2 = tmp_path / "q.md"
+    args = [*common, "article", "--from-queue", str(queue), "--pick", "alpha", "--out", str(out2)]
+    assert cli.main(args, llm=scripted()) == 0
+    assert (
+        "Candidatura dalla coda di boheme-scout: Alpha. lavora con fotografia" in out2.read_text()
+    )
+    for pick in ("9", "nobody"):
+        bad = [*common, "article", "--from-queue", str(queue), "--pick", pick]
+        assert cli.main(bad, llm=scripted()) == 2
+    empty = tmp_path / "empty.json"
+    empty.write_text("{}")
+    assert cli.main([*common, "article", "--from-queue", str(empty)], llm=scripted()) == 2
+
+
+def test_cli_article_review_then_resume_writes_draft(tmp_path, offline_tools):
+    common = ["--db", str(tmp_path / "s.sqlite"), "--trace-path", str(tmp_path / "t.json")]
+    start = [*common, "article", "--topic", "Alpha", "--review", "--thread", "r"]
+    assert cli.main(start, llm=scripted()) == 0
+    out = tmp_path / "r.md"
+    assert cli.main([*common, "resume", "r", "--approve", "--out", str(out)], llm=scripted()) == 0
+    assert "Scheda delle verifiche" in out.read_text()
+
+
+def test_article_markdown_lists_dropped_sentences():
+    final = {
+        "answer": "Titolo",
+        "all_references": [
+            {"id": "S1", "title": "A", "url": "https://it.wikipedia.org/wiki/A"},
+            {"id": "S2", "title": "B", "url": "https://www.wikidata.org/wiki/Q2"},
+        ],
+        "checks": [
+            {"text": "Vero | sì.", "sources": ["S1"], "supported": True, "reason": "ok"},
+            {"text": "Falso.", "sources": ["S2"], "supported": False, "reason": "non c'è"},
+            {"text": "Senza fonte.", "sources": [], "supported": False, "reason": "nessuna"},
+        ],
+    }
+    md = render_markdown("Tema", final, model="m")
+    assert "Vero | sì. [1]" in md and "Falso." not in md.split("## Fonti")[0]
+    assert "2. [B](https://www.wikidata.org/wiki/Q2), Wikidata" in md
+    assert "| 2 | Falso. | [2] | **tolta** | non c'è |" in md
+    assert "| 3 | Senza fonte. | [senza fonte] |" in md
+    assert "1 su 3" in md
+    empty = render_markdown("Tema", {"checks": []}, model="m")
+    assert "nessuna frase ha superato" in empty and "(nessuna)" in empty
+    assert origin_label("https://export.arxiv.org/abs/1") == "arXiv"
+    assert origin_label("https://example.org/x") == "example.org"
+    assert slug("Marinella Senatore!") == "marinella-senatore" and slug("!!") == "articolo"

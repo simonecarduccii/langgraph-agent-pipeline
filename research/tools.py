@@ -217,16 +217,19 @@ class Toolbox:
         backends: tuple[str, ...] = ("wikipedia",),
         wiki_lang: str = "en",
     ) -> None:
+        """``wiki_lang`` may list several editions, e.g. ``"it,en"`` (searched in that order)."""
         unknown = set(backends) - {"wikipedia", "wikidata", "arxiv"}
         if unknown or not backends:
             raise ValueError(f"unknown or empty backends: {sorted(unknown) or backends}")
         self.fetcher = fetcher
         self.backends: dict[str, Tools] = {}
+        langs = [lang.strip() for lang in wiki_lang.split(",") if lang.strip()] or ["en"]
         for name in backends:
             if name == "wikipedia":
-                self.backends[name] = Wikipedia(fetcher, wiki_lang)
+                for lang in langs:
+                    self.backends[f"wikipedia-{lang}"] = Wikipedia(fetcher, lang)
             elif name == "wikidata":
-                self.backends[name] = Wikidata(fetcher, wiki_lang)
+                self.backends[name] = Wikidata(fetcher, langs[0])
             else:
                 self.backends[name] = Arxiv(fetcher)
 

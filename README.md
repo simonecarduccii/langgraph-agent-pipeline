@@ -266,6 +266,19 @@ python -m research start "Who designed the Teatro alla Scala?" --kind answer \
 
 State lives in `runs/research.sqlite` (`--db`), the trace in the dashboard file (`--trace-path`).
 
+**Bohème article** (Italian draft, numbered sources, verification sheet; first try on a Mac,
+in Italian, with a real result: [`docs/PROVA.md`](docs/PROVA.md)):
+
+```bash
+python -m research article --topic "Marinella Senatore"        # -> runs/articoli/marinella-senatore.md
+python -m research article --from-queue path/to/review_queue.json --pick 2   # a boheme-scout candidate
+```
+
+It searches it.wikipedia first, then en.wikipedia and Wikidata (`--wiki-lang`, `--sources`),
+reads the candidate's website from the queue when robots.txt allows it, and writes Markdown with
+the body cited as `[1] [2]`, the numbered sources and one row per sentence with the verifier's
+outcome and reason. `--review` pauses for approval of the notes as in `start`.
+
 ### Evaluation: multi-agent graph vs single agent
 
 **Data.** [HotpotQA](https://hotpotqa.github.io/) (Yang et al., EMNLP 2018; CC BY-SA 4.0),

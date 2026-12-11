@@ -65,6 +65,7 @@ class VerifyInput(TypedDict):
     round: int
     claim: Claim
     sources: list[Source]
+    language: str
 
 
 class ResearchState(TypedDict, total=False):

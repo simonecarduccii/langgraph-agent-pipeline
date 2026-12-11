@@ -12,6 +12,11 @@ Resume later, even from a new process (state is in the SQLite checkpoint)::
 Show where a thread stands::
 
     python -m research status scala
+
+Bohème article draft in Italian (numbered sources and a verification sheet)::
+
+    python -m research article --topic "Maurizio Cattelan"
+    python -m research article --from-queue review_queue.json --pick 2
 """
 
 from __future__ import annotations
@@ -24,6 +29,7 @@ from pathlib import Path
 from typing import Any
 
 from pipeline.trace import DEFAULT_TRACE_PATH
+from research.article import candidate_urls, load_candidate, question_for, render_markdown, slug
 from research.graph import ResearchConfig
 from research.http import PoliteFetcher
 from research.llm import DEFAULT_REFERENCE, REFERENCE_PRICES, ChatLLM, OllamaChat
@@ -67,6 +73,25 @@ def build_parser() -> argparse.ArgumentParser:
     group.add_argument("--reject", action="store_true", help="reject and stop")
     resume.add_argument("--wiki-lang", default="it")
     resume.add_argument("--sources", default="wikipedia")
+
+    article = sub.add_parser(
+        "article", help="Bohème: Italian draft with numbered sources and a verification sheet"
+    )
+    what = article.add_mutually_exclusive_group(required=True)
+    what.add_argument("--topic", help="artist or theme")
+    what.add_argument("--from-queue", help="boheme-scout review_queue.json")
+    article.add_argument("--pick", default="1", help="queue item: position (1-based) or name")
+    article.add_argument("--out", default=None, help="Markdown file (default: runs/articoli/)")
+    article.add_argument("--thread", default=None)
+    article.add_argument("--wiki-lang", default="it,en", help="Wikipedia editions, in order")
+    article.add_argument("--sources", default="wikipedia,wikidata")
+    article.add_argument(
+        "--url", action="append", default=[], help="extra page (robots.txt obeyed)"
+    )
+    article.add_argument(
+        "--review", action="store_true", help="pause for approval of the notes before writing"
+    )
+    resume.add_argument("--out", default=None, help="write the article draft here (Markdown)")
 
     status = sub.add_parser("status", help="show a thread")
     status.add_argument("thread")
@@ -137,9 +162,18 @@ def main(argv: list[str] | None = None, llm: ChatLLM | None = None) -> int:
     )
     try:
         tools = Toolbox(PoliteFetcher(), backends, getattr(args, "wiki_lang", "it"))
-        config = ResearchConfig(
-            auto_approve=getattr(args, "auto_approve", False), reference=args.reference
+        candidate: dict[str, Any] | None = None
+        if args.command == "article":
+            if args.from_queue:
+                candidate = load_candidate(args.from_queue, args.pick)
+                args.topic = str(candidate["name"])
+                args.url = [*args.url, *candidate_urls(candidate)]
+            args.thread = args.thread or f"art-{slug(args.topic)[:30]}-{uuid.uuid4().hex[:4]}"
+            args.out = args.out or str(Path("runs/articoli") / f"{slug(args.topic)}.md")
+        auto = getattr(args, "auto_approve", False) or (
+            args.command == "article" and not args.review
         )
+        config = ResearchConfig(auto_approve=auto, reference=args.reference)
         with ResearchSession(
             llm, tools, db_path=args.db, trace_path=args.trace_path, config=config
         ) as session:
@@ -151,6 +185,14 @@ def main(argv: list[str] | None = None, llm: ChatLLM | None = None) -> int:
                     language=args.language,
                     seed_urls=args.url,
                 )
+            elif args.command == "article":
+                outcome = session.start(
+                    question_for(args.topic),
+                    thread_id=args.thread,
+                    kind="article",
+                    language="Italian",
+                    seed_urls=args.url,
+                )
             elif args.command == "resume":
                 outcome = session.resume(
                     args.thread,
@@ -159,8 +201,15 @@ def main(argv: list[str] | None = None, llm: ChatLLM | None = None) -> int:
                 )
             else:
                 outcome = session.status(args.thread)
-    except ValueError as exc:
+    except (ValueError, OSError) as exc:
         print(f"error: {exc}", file=sys.stderr)
         return 2
     _print(outcome, args)
+    out = getattr(args, "out", None)
+    if out and outcome.final and outcome.final.get("checks") is not None:
+        topic = getattr(args, "topic", None) or outcome.thread_id
+        markdown = render_markdown(topic, outcome.final, model=llm.model, candidate=candidate)
+        Path(out).parent.mkdir(parents=True, exist_ok=True)
+        Path(out).write_text(markdown, encoding="utf-8")
+        print(f"\nBozza con fonti e scheda delle verifiche: {out}")
     return 0

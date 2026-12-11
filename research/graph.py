@@ -218,6 +218,7 @@ def build_research_graph(  # noqa: PLR0915 - nodes are closures over shared deps
                     round=revision,
                     claim=claim,
                     sources=[s for s in state["sources"] if s["id"] in claim["sources"]],
+                    language=state.get("language", "English"),
                 ),
             )
             for claim in claims
@@ -228,7 +229,7 @@ def build_research_graph(  # noqa: PLR0915 - nodes are closures over shared deps
         m = meter("verifier")
         claim = inp["claim"]
         try:
-            supported, reason = verify(m, claim, inp["sources"])
+            supported, reason = verify(m, claim, inp["sources"], inp["language"])
         except Exception as exc:  # noqa: BLE001 - fault boundary: unverifiable means unsupported
             supported, reason = False, f"verifier error: {type(exc).__name__}: {exc}"
         step = m.record()
@@ -296,6 +297,20 @@ def build_research_graph(  # noqa: PLR0915 - nodes are closures over shared deps
             "dropped": dropped,
             "references": references,
             "revisions": revision,
+            "all_references": [
+                {"id": s["id"], "title": s["title"], "url": s["url"]}
+                for s in state["sources"]
+                if any(s["id"] in c["sources"] for c in claims)
+            ],
+            "checks": [
+                {
+                    "text": c["text"],
+                    "sources": c["sources"],
+                    "supported": c in kept,
+                    "reason": verdicts[c["id"]]["reason"] if c["id"] in verdicts else "not checked",
+                }
+                for c in claims
+            ],
         }
         trace.emit("output", "finalize", f"{status}: {final['answer']} | {final['text']}")
         return {"final": final}

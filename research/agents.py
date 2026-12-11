@@ -46,8 +46,10 @@ WRITER_TASKS = {
         "(a name, date, number, or yes/no), with no explanation."
     ),
     "article": (
-        "Write a short article draft (4 to 8 sentences) for Bohème, a magazine about "
-        'culture and the arts. Put a one-line headline in "answer".'
+        "Write a short article draft (5 to 8 sentences) for Bohème, a magazine about "
+        "culture and the arts: flowing prose for a general reader, without starting every "
+        "sentence with the same name; one fact per sentence. Put a one-line headline in "
+        '"answer".'
     ),
 }
 
@@ -79,9 +81,10 @@ do or do not mention.
 Claim: {claim}
 Evidence:
 {evidence}
-Reply only with JSON: {{"supported": true or false, "reason": "<one sentence>"}}"""
+Reply only with JSON: {{"supported": true or false, "reason": "<one sentence in {language}>"}}"""
 
 _SOURCE_ID = re.compile(r"S\d+")
+_CITATION = re.compile(r"\s*\[S\d+(?:[^\]]*)\]")
 
 
 @dataclass
@@ -223,20 +226,24 @@ def write(
             claims.append(
                 Claim(
                     id=len(claims),
-                    text=str(item["text"]).strip(),
+                    text=_CITATION.sub("", str(item["text"])).strip(),
                     sources=source_ids(item.get("sources", []), valid),
                 )
             )
     return str(data.get("answer") or "").strip(), claims
 
 
-def verify(meter: Meter, claim: Claim, sources: list[Source]) -> tuple[bool, str]:
+def verify(
+    meter: Meter, claim: Claim, sources: list[Source], language: str = "English"
+) -> tuple[bool, str]:
     """Check one claim against the passages of the sources it cites."""
     cited = [s for s in sources if s["id"] in claim["sources"]]
     if not cited:
         return False, "the sentence cites no known source"
     evidence = rank(claim["text"], all_passages(cited), top=3)
-    prompt = VERIFIER_PROMPT.format(claim=claim["text"], evidence=format_passages(evidence))
+    prompt = VERIFIER_PROMPT.format(
+        claim=claim["text"], evidence=format_passages(evidence), language=language
+    )
     data = parse_json_object(meter.ask(prompt, 96).text)
     if data is None or not isinstance(data.get("supported"), bool):
         return False, "verifier answer could not be parsed; treated as unsupported"
