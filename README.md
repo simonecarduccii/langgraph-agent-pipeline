@@ -189,6 +189,197 @@ What changed, and why each number moved:
   feedback to the worker, which is what should lift acceptance on harder tasks; these 5
   goals do not trigger it.
 
+## Research agents: articles with verified sources
+
+The second graph (`research/`) turns the pipeline into a research-and-writing team for
+Bohème articles: every sentence of the draft cites a public source, and a verifier
+checks each one against the text of that source before it can stay.
+
+```mermaid
+flowchart LR
+    S([START]) --> R[researcher<br/>Wikipedia · Wikidata · arXiv · web pages]
+    R --> A[analyst<br/>facts + citations]
+    A -- "facts missing, hops left" --> R
+    A --> H{{approval<br/>interrupt: human}}
+    H -- "feedback: research more" --> R
+    H -- approved --> W[writer<br/>cited sentences]
+    W -- "Send × claims (parallel)" --> V[verify]
+    V --> D[verdict<br/>deferred fan-in]
+    D -- "unsupported claims, rounds left" --> W
+    D --> F[finalize<br/>drop what is still unsupported]
+    F --> E([END])
+```
+
+| Agent | Role |
+|---|---|
+| `researcher` | Asks the model for entity-style search queries, then calls real tools: Wikipedia search + plain-text article (any language edition, `--wiki-lang it`), Wikidata entity search, arXiv search, and `--url` pages. Sources get ids `S1…S12`. |
+| `analyst` | Ranks passages of all sources (BM25-style fused with `nomic-embed-text` embeddings, see below), extracts short facts with source ids, and names what is still missing. A missing fact sends the graph back to the researcher (multi-hop), up to `max_hops`. |
+| `approval` | `interrupt()`: the run pauses with the notes and sources. A human approves, asks for more research (feedback goes to the researcher) or rejects. Skipped with `--auto-approve` and in evaluation. |
+| `writer` | Writes the answer or article draft from the notes and passages; every sentence carries its source ids. For an article it also writes a headline and a subtitle, which are verified like sentences (against every source the body cites); an unverified headline is replaced by the topic. On a revision it gets the verifier's reasons. |
+| `verify` | One parallel branch per sentence (`Send`), two stages (`research/verifier.py`). **Stage 1, no model:** every number of the sentence must occur in the cited sources, and its names too (all of them when sentence and source share a language, half when they do not, since place names get translated). **Stage 2, the model:** a contradiction-oriented prompt asks for the evidence sentence word for word (`quote`), whether it is about the same subject, and `supports` / `contradicts` / `not_mentioned` as JSON. "Supported" needs `supports`, the right subject, a quote that really is in the source and that contains the sentence's numbers (and, same language, its names). The reason is built from these fields, so it always matches the outcome and quotes the source. No citation, unparseable answer or error means unsupported. |
+| `verdict` | Deferred fan-in. Unsupported sentences go back to the writer with the reasons (up to `max_revisions`); after that they are **dropped** from the final text and listed as removed. |
+
+**Sources and tools.** All sources are open: Wikipedia and Wikidata through the MediaWiki
+Action API, arXiv through its public Atom API, and any page given with `--url`. Every request
+goes through `research/http.py`: one request at a time per host with a minimum interval
+(1 s; 3 s for arXiv and the Hugging Face API), retries with backoff on 429/5xx honouring
+`Retry-After`, an identifying user agent (override with `RESEARCH_USER_AGENT`), and a disk
+cache in `data/cache/http/` (git-ignored). Ordinary web pages are fetched **only if robots.txt
+allows it** (fetched once per host; a missing robots.txt allows, an unreachable one blocks, per
+RFC 9309). The documented APIs are called as APIs under their operators' API terms
+(Wikimedia API etiquette, arXiv API terms), so the crawler rules of robots.txt are not
+applied to them; note that `en.wikipedia.org/robots.txt` disallows `/w/` and
+`export.arxiv.org/robots.txt` disallows everything for crawlers, so a strict crawler policy
+would leave only `--url` pages.
+
+**Persistence.** `ResearchSession(db_path=...)` compiles the graph with LangGraph's
+`SqliteSaver`: the state of every thread (sources, notes, drafts, verdicts, step metrics) is
+checkpointed after each step, so a paused or crashed session resumes from another process
+with the same thread id. Without a database an in-memory saver is used.
+
+**Tracing and cost.** Every node records a step with wall time, tool (network) time, LLM calls,
+prompt and completion tokens as reported by Ollama, actual cost (0 with a local model) and the
+cost of the same tokens at reference API prices (`research/llm.py`, `REFERENCE_PRICES`;
+default `claude-haiku-4.5` at $1/$5 per million input/output tokens, also `gpt-4o-mini`;
+illustrative list prices, check them before relying on them). The dashboard trace keeps the
+existing contract unchanged (same keys and event types); the metrics appear at the end of each
+`dettaglio`, and the verifier's score (supported claims × 10 / claims) is the `voto` of a
+`voto_giudice` event. The structured step records are in the checkpoint and in `--report`.
+
+### Running a research session
+
+```bash
+pip install -e '.[dev]'
+ollama pull qwen3:8b
+
+# Bohème article in Italian from it.wikipedia; pauses before the final draft
+python -m research start "La storia del Teatro alla Scala e chi lo progettò" --thread scala
+python -m research resume scala --feedback "cerca anche chi ha progettato l'edificio"
+python -m research resume scala --approve --report runs/scala.json
+python -m research status scala
+
+# short factual answer in English, no pause, more backends and a page (robots.txt obeyed)
+python -m research start "Who designed the Teatro alla Scala?" --kind answer \
+  --language English --wiki-lang en --sources wikipedia,wikidata --auto-approve \
+  --url https://www.example.org/some-page
+```
+
+State lives in `runs/research.sqlite` (`--db`), the trace in the dashboard file (`--trace-path`).
+
+**Bohème article** (Italian draft, numbered sources, verification sheet; first try on a Mac,
+in Italian, with a real result: [`docs/PROVA.md`](docs/PROVA.md)):
+
+```bash
+python -m research article --topic "Marinella Senatore"        # -> runs/articoli/marinella-senatore.md
+python -m research article --from-queue path/to/review_queue.json --pick 2   # a boheme-scout candidate
+```
+
+It searches it.wikipedia first, then en.wikipedia and Wikidata (`--wiki-lang`, `--sources`),
+reads the candidate's website from the queue when robots.txt allows it, and writes Markdown with
+the body cited as `[1] [2]`, the numbered sources and one row per sentence with the verifier's
+outcome and reason. `--review` pauses for approval of the notes as in `start`.
+
+**Retrieval.** Passages (about 120 words) are ranked twice: by BM25-style term overlap and by
+cosine similarity of `nomic-embed-text` embeddings from the local Ollama (`search_query:` /
+`search_document:` prefixes); the two orders are merged by reciprocal rank fusion
+(`research/retrieval.py`). Embeddings are cached in `data/cache/embeddings/` (git-ignored). If
+the model is not installed, or a call fails, ranking falls back to the lexical order;
+`--retrieval lexical` forces it.
+
+### Evaluation of the verifier
+
+A verifier that accepts everything is worthless, so it is measured on its own labelled set
+(`research/verifier_eval.py`). From 80 HotpotQA rows (own seed 4242, disjoint from the
+question subset) it takes a gold **supporting sentence** with its paragraph as evidence
+(label: supported), and one **perturbed** claim per row (label: unsupported), cycling over:
+a changed number, a name swapped with another name *from the same paragraph* (word matching
+cannot see it), a name swapped with a distractor article's title, and the true sentence
+checked against a distractor paragraph. 20 rows (40 claims) are dev, used while writing the
+prompt and the stage-2 rules; the other 60 rows (120 claims) are test.
+
+```bash
+python -m research.verifier_eval build           # data/verifier/claims.json (git-ignored)
+python -m research.verifier_eval run --split test
+```
+
+Results on the 120 test claims (`qwen3:8b`; 95% bootstrap intervals over claims, 2,000
+resamples). Raw numbers: `eval/verifier_results.json`.
+
+| Verifier | Precision (supported) | Recall (supported) | Accuracy | Reason matches outcome | LLM calls / claim |
+|---|---:|---:|---:|---:|---:|
+| First version (one free-form LLM judgement) | 0.68 [0.58, 0.78] | **1.00** | 0.77 [0.68, 0.84] | not checkable (free text) | 1.00 |
+| Stage 1 only (numbers and names) | 0.73 [0.63, 0.83] | 0.98 | 0.81 [0.74, 0.88] | 100% | 0 |
+| **Two stages** | **0.89 [0.82, 0.96]** | 0.98 [0.94, 1.00] | **0.93 [0.88, 0.98]** | **100%** | 0.68 |
+
+Rejection rate of the unsupported claims, by perturbation (first version → two stages):
+changed number 71% → 100%, name swapped inside the paragraph 10% → 70%, name from another
+article 50% → 94%, wrong evidence 100% → 100%. One true sentence out of 60 was rejected.
+The two-stage verifier is also cheaper: a third of the claims never reach the model.
+"Reason matches outcome" is checked on every claim: a supported verdict's reason starts with
+"Supported"/"Confermata" and quotes a passage that is really in the evidence; any other starts
+with "Not supported"/"Non confermata". Limits: the perturbations are synthetic and single-edit;
+paraphrased or partly true claims are harder, and the labels were not checked by hand (a swap
+can occasionally produce a sentence that happens to be true).
+
+### Evaluation: multi-agent graph vs single agent
+
+**Data.** [HotpotQA](https://hotpotqa.github.io/) (Yang et al., EMNLP 2018; CC BY-SA 4.0),
+distractor configuration, validation split (7,405 multi-hop questions with known answers and
+gold supporting articles), read through the Hugging Face datasets-server API for
+[`hotpotqa/hotpot_qa`](https://huggingface.co/datasets/hotpotqa/hotpot_qa). The systems do **not**
+get HotpotQA's paragraphs: they search live Wikipedia with the tools above (open-domain setting).
+`python -m research.dataset` draws 40 rows with `random.Random(2026)` and splits them into
+**dev** (10 questions, the only ones looked at while writing the prompts) and **test**
+(30 held-out questions, used only for the numbers below). The file goes to `data/hotpotqa/`
+(git-ignored) and the download checks the split size, so a changed dataset is detected.
+
+**Baseline.** One agent with the same model, tools and first-round retrieval budget: it plans
+queries, searches once and writes the cited answer in a single prompt. No analyst, no
+follow-up hops, no verifier.
+
+**Metrics.** Exact match and F1 (HotpotQA's official normalisation); citation precision
+(cited Wikipedia articles that are gold supporting articles) and recall (gold articles that
+were cited), micro-averaged; share of drafted sentences kept by the verifier; time, LLM calls,
+tokens and cost per question and per agent.
+
+```bash
+make research-eval     # = python -m research.dataset && python -m research.evaluate --split test
+python -m research.evaluate --split test --limit 5     # a quick sample
+```
+
+The summary (aggregates only) is written to `eval/research_results.json`; per-question details,
+which contain the dataset's questions, go to `runs/research_eval_details.json` (git-ignored).
+An interrupted evaluation resumes from that file.
+
+**Results** on the 30 held-out test questions (`qwen3:8b`, think off, `temperature=0`,
+seed 0; Apple Silicon Mac with Ollama shared with other local jobs, so the times are indicative).
+Raw numbers: `eval/research_results.json`.
+
+| Metric | Single agent (baseline) | Multi-agent graph |
+|---|---:|---:|
+| Exact match | 33.3% | **40.0%** |
+| F1 | 0.466 | **0.510** |
+| Citation precision | 71.1% | **76.1%** |
+| Citation recall | 53.3% | **58.3%** |
+| Sentences kept by the verifier | n/a (no verifier) | 100% |
+| Seconds / question | **34.5** | 96.6 |
+| LLM calls / question | **2.0** | 6.6 |
+| Tokens / question | **1,965** | 6,093 |
+| Actual cost / question | $0 | $0 |
+| Cost / question at `claude-haiku-4.5` prices | **$0.0027** | $0.0080 |
+
+Per agent and per question (multi-agent): researcher 19.0 s (8.9 s of it network), 1.2 calls,
+$0.0003; analyst 30.5 s, 1.2 calls, $0.0031; writer 22.4 s, 1.0 call, $0.0020; verifier
+3.2 calls, $0.0026, 61.5 s summed over its parallel branches (wall time is lower).
+
+What the numbers say: the graph is better on every quality metric (+6.7 points EM, +5 points
+citation precision and recall) at about 3x the time, tokens and reference cost. With 30
+questions this gain is about two questions, within noise, so it is a direction, not a proof.
+The verifier accepted every sentence of the final drafts, and the writer was sent back only
+rarely (1.0 writer step per question on average): with the same 8B model it is a lenient
+checker, and the answers that were wrong were wrong because retrieval missed the second
+hop, not because of unsupported sentences. Follow-up hops ran on 20% of questions only.
+
 ## Limits
 
 - **The judge is the same small model as the workers.** Scores are noisy and lenient. A
@@ -202,4 +393,13 @@ What changed, and why each number moved:
   from timeouts or low scores and go through the same retry path, which the flaky-model test covers.
 - No persistence or checkpointing: a crashed process loses the run (LangGraph checkpointers would fix this);
   retries are immediate (no backoff); the planner always produces a flat list of jobs, with no dependencies between them.
-- The trace is written once at the end of a run, not streamed live.
+- The trace is written once at the end of a run, not streamed live (the research session also
+  saves it at each pause).
+- Research agents: a small model (qwen3:8b) as researcher, analyst, writer **and** verifier,
+  so the verifier shares the writer's blind spots; it checks each sentence against its cited
+  passages, not the reasoning chain between sentences, and the final short answer is not
+  verified on its own. Retrieval is lexical (no embeddings yet). HotpotQA answers date from
+  2017 Wikipedia while the tools read today's Wikipedia, so some gold answers are outdated
+  (e.g. a parole date that has since changed) and article titles may have been renamed,
+  which lowers both EM and citation precision for every system. 30 questions give wide
+  confidence intervals: treat differences of a few points as noise.

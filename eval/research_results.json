@@ -1,0 +1,91 @@
+{
+  "dataset": "HotpotQA distractor validation, fixed seeded subset (research/dataset.py)",
+  "split": "test",
+  "model": "qwen3:8b",
+  "reference_prices": "claude-haiku-4.5",
+  "machine": "Darwin arm64",
+  "systems": {
+    "multi_agent": {
+      "questions": 30,
+      "errors": 0,
+      "exact_match": 0.4,
+      "f1": 0.51,
+      "citation_precision": 0.7609,
+      "citation_recall": 0.5833,
+      "supported_claim_rate": 1.0,
+      "seconds_per_question": 96.63,
+      "llm_calls_per_question": 6.63,
+      "tokens_per_question": 6092.7,
+      "cost_usd_per_question": 0.0,
+      "reference_cost_usd_per_question": 0.007988,
+      "per_agent_per_question": {
+        "researcher": {
+          "steps": 1.2,
+          "seconds": 18.9726,
+          "tool_seconds": 8.9426,
+          "llm_calls": 1.2,
+          "prompt_tokens": 172.8,
+          "completion_tokens": 29.63333,
+          "cost_usd": 0.0,
+          "reference_cost_usd": 0.00032
+        },
+        "analyst": {
+          "steps": 1.2,
+          "seconds": 30.4568,
+          "tool_seconds": 0.0,
+          "llm_calls": 1.2,
+          "prompt_tokens": 1979.26667,
+          "completion_tokens": 214.46667,
+          "cost_usd": 0.0,
+          "reference_cost_usd": 0.00305
+        },
+        "writer": {
+          "steps": 1.0,
+          "seconds": 22.39297,
+          "tool_seconds": 0.0,
+          "llm_calls": 1.0,
+          "prompt_tokens": 1393.56667,
+          "completion_tokens": 118.66667,
+          "cost_usd": 0.0,
+          "reference_cost_usd": 0.00199
+        },
+        "verifier": {
+          "steps": 3.23333,
+          "seconds": 61.49153,
+          "tool_seconds": 0.0,
+          "llm_calls": 3.23333,
+          "prompt_tokens": 2073.2,
+          "completion_tokens": 111.13333,
+          "cost_usd": 0.0,
+          "reference_cost_usd": 0.00263
+        }
+      }
+    },
+    "baseline": {
+      "questions": 30,
+      "errors": 0,
+      "exact_match": 0.3333,
+      "f1": 0.4656,
+      "citation_precision": 0.7111,
+      "citation_recall": 0.5333,
+      "supported_claim_rate": 1.0,
+      "seconds_per_question": 34.5,
+      "llm_calls_per_question": 2.0,
+      "tokens_per_question": 1965.2,
+      "cost_usd_per_question": 0.0,
+      "reference_cost_usd_per_question": 0.002662,
+      "per_agent_per_question": {
+        "single-agent": {
+          "steps": 1.0,
+          "seconds": 34.4948,
+          "tool_seconds": 0.00743,
+          "llm_calls": 2.0,
+          "prompt_tokens": 1790.9,
+          "completion_tokens": 174.3,
+          "cost_usd": 0.0,
+          "reference_cost_usd": 0.00266
+        }
+      }
+    }
+  }
+}
