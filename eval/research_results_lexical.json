@@ -1,0 +1,190 @@
+{
+  "dataset": "HotpotQA distractor validation, fixed seeded subset (research/dataset.py)",
+  "split": "test",
+  "model": "qwen3:8b",
+  "reference_prices": "claude-haiku-4.5",
+  "machine": "Darwin arm64",
+  "retrieval": "lexical",
+  "systems": {
+    "multi_agent": {
+      "questions": 100,
+      "errors": 0,
+      "exact_match": 0.35,
+      "f1": 0.4062,
+      "citation_precision": 0.6207,
+      "citation_recall": 0.36,
+      "supported_claim_rate": 0.6364,
+      "seconds_per_question": 110.87,
+      "llm_calls_per_question": 10.66,
+      "tokens_per_question": 11884.2,
+      "cost_usd_per_question": 0.0,
+      "reference_cost_usd_per_question": 0.0152,
+      "per_agent_per_question": {
+        "researcher": {
+          "steps": 1.23,
+          "seconds": 9.54962,
+          "tool_seconds": 0.45262,
+          "llm_calls": 1.23,
+          "prompt_tokens": 178.41,
+          "completion_tokens": 32.52,
+          "cost_usd": 0.0,
+          "reference_cost_usd": 0.00034
+        },
+        "analyst": {
+          "steps": 1.23,
+          "seconds": 26.40816,
+          "tool_seconds": 0.0,
+          "llm_calls": 1.23,
+          "prompt_tokens": 2032.7,
+          "completion_tokens": 212.12,
+          "cost_usd": 0.0,
+          "reference_cost_usd": 0.00309
+        },
+        "writer": {
+          "steps": 2.31,
+          "seconds": 34.73741,
+          "tool_seconds": 0.0,
+          "llm_calls": 2.31,
+          "prompt_tokens": 3400.28,
+          "completion_tokens": 274.0,
+          "cost_usd": 0.0,
+          "reference_cost_usd": 0.00477
+        },
+        "verifier": {
+          "steps": 7.12,
+          "seconds": 93.8552,
+          "tool_seconds": 0.0,
+          "llm_calls": 5.89,
+          "prompt_tokens": 5443.77,
+          "completion_tokens": 310.38,
+          "cost_usd": 0.0,
+          "reference_cost_usd": 0.007
+        }
+      }
+    },
+    "baseline": {
+      "questions": 100,
+      "errors": 0,
+      "exact_match": 0.3,
+      "f1": 0.3746,
+      "citation_precision": 0.5658,
+      "citation_recall": 0.43,
+      "supported_claim_rate": 1.0,
+      "seconds_per_question": 27.68,
+      "llm_calls_per_question": 2.0,
+      "tokens_per_question": 1944.6,
+      "cost_usd_per_question": 0.0,
+      "reference_cost_usd_per_question": 0.002552,
+      "per_agent_per_question": {
+        "single-agent": {
+          "steps": 1.0,
+          "seconds": 27.67912,
+          "tool_seconds": 0.00961,
+          "llm_calls": 2.0,
+          "prompt_tokens": 1792.84,
+          "completion_tokens": 151.79,
+          "cost_usd": 0.0,
+          "reference_cost_usd": 0.00255
+        }
+      }
+    }
+  },
+  "confidence_95": {
+    "multi_agent": {
+      "exact_match": [
+        0.35,
+        0.26,
+        0.44
+      ],
+      "f1": [
+        0.406238,
+        0.313571,
+        0.497571
+      ],
+      "citation_precision": [
+        0.62069,
+        0.535714,
+        0.716667
+      ],
+      "citation_recall": [
+        0.36,
+        0.3,
+        0.425
+      ],
+      "seconds_per_question": [
+        110.8691,
+        103.86835,
+        117.65382
+      ],
+      "reference_cost_usd_per_question": [
+        0.0152,
+        0.013994,
+        0.016357
+      ]
+    },
+    "baseline": {
+      "exact_match": [
+        0.3,
+        0.21,
+        0.39
+      ],
+      "f1": [
+        0.374571,
+        0.284238,
+        0.466571
+      ],
+      "citation_precision": [
+        0.565789,
+        0.489655,
+        0.642857
+      ],
+      "citation_recall": [
+        0.43,
+        0.365,
+        0.495
+      ],
+      "seconds_per_question": [
+        27.67967,
+        26.15137,
+        29.3344
+      ],
+      "reference_cost_usd_per_question": [
+        0.002552,
+        0.002458,
+        0.002654
+      ]
+    }
+  },
+  "difference_multi_minus_baseline_95": {
+    "exact_match": [
+      0.05,
+      0.0,
+      0.11
+    ],
+    "f1": [
+      0.031667,
+      -0.023333,
+      0.091667
+    ],
+    "citation_precision": [
+      0.0549,
+      -0.01047,
+      0.127618
+    ],
+    "citation_recall": [
+      -0.07,
+      -0.125,
+      -0.015
+    ],
+    "seconds_per_question": [
+      83.18943,
+      76.10795,
+      89.98207
+    ],
+    "reference_cost_usd_per_question": [
+      0.012648,
+      0.011447,
+      0.013796
+    ]
+  }
+}

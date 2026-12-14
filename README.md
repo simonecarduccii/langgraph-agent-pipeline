@@ -328,9 +328,10 @@ distractor configuration, validation split (7,405 multi-hop questions with known
 gold supporting articles), read through the Hugging Face datasets-server API for
 [`hotpotqa/hotpot_qa`](https://huggingface.co/datasets/hotpotqa/hotpot_qa). The systems do **not**
 get HotpotQA's paragraphs: they search live Wikipedia with the tools above (open-domain setting).
-`python -m research.dataset` draws 40 rows with `random.Random(2026)` and splits them into
-**dev** (10 questions, the only ones looked at while writing the prompts) and **test**
-(30 held-out questions, used only for the numbers below). The file goes to `data/hotpotqa/`
+`python -m research.dataset` draws 110 rows with `random.Random(2026)` (the first 40 are the
+original subset, the others are appended with seed 2027) and splits them into **dev** (10
+questions, the only ones looked at while writing the prompts) and **test** (100 held-out
+questions, used only for the numbers below). The file goes to `data/hotpotqa/`
 (git-ignored) and the download checks the split size, so a changed dataset is detected.
 
 **Baseline.** One agent with the same model, tools and first-round retrieval budget: it plans
@@ -343,7 +344,7 @@ were cited), micro-averaged; share of drafted sentences kept by the verifier; ti
 tokens and cost per question and per agent.
 
 ```bash
-make research-eval     # = python -m research.dataset && python -m research.evaluate --split test
+make research-eval     # = python -m research.dataset && python -m research.evaluate --split test (about 4 h)
 python -m research.evaluate --split test --limit 5     # a quick sample
 ```
 
@@ -351,34 +352,60 @@ The summary (aggregates only) is written to `eval/research_results.json`; per-qu
 which contain the dataset's questions, go to `runs/research_eval_details.json` (git-ignored).
 An interrupted evaluation resumes from that file.
 
-**Results** on the 30 held-out test questions (`qwen3:8b`, think off, `temperature=0`,
-seed 0; Apple Silicon Mac with Ollama shared with other local jobs, so the times are indicative).
-Raw numbers: `eval/research_results.json`.
+**Results** on the **100 held-out test questions** (`qwen3:8b`, think off, `temperature=0`,
+seed 0, hybrid retrieval; 95% intervals by bootstrap over questions, 2,000 resamples;
+Apple Silicon Mac with Ollama shared with other jobs, so times are indicative). Raw numbers:
+`eval/research_results.json` (hybrid) and `eval/research_results_lexical.json`. The
+verifier is the two-stage one described above.
 
-| Metric | Single agent (baseline) | Multi-agent graph |
-|---|---:|---:|
-| Exact match | 33.3% | **40.0%** |
-| F1 | 0.466 | **0.510** |
-| Citation precision | 71.1% | **76.1%** |
-| Citation recall | 53.3% | **58.3%** |
-| Sentences kept by the verifier | n/a (no verifier) | 100% |
-| Seconds / question | **34.5** | 96.6 |
-| LLM calls / question | **2.0** | 6.6 |
-| Tokens / question | **1,965** | 6,093 |
-| Actual cost / question | $0 | $0 |
-| Cost / question at `claude-haiku-4.5` prices | **$0.0027** | $0.0080 |
+| Metric | Single agent (baseline) | Multi-agent graph | Difference (graph − baseline) |
+|---|---:|---:|---:|
+| Exact match | 33.0% [24, 42] | 35.0% [26, 44] | +2.0 pts [−5, +9] |
+| F1 | 0.416 [0.33, 0.51] | 0.443 [0.35, 0.53] | +0.027 [−0.05, +0.10] |
+| Citation precision | 57.0% [49, 65] | 63.0% [54, 71] | +5.9 pts [−1.2, +12.6] |
+| Citation recall | 42.5% [36, 49] | 40.0% [33, 47] | −2.5 pts [−8, +3] |
+| Sentences kept by the verifier | n/a | 64.4% | |
+| Seconds / question | 15.6 | 111.0 | +95 s [+88, +103] |
+| LLM calls / question | 2.0 | 10.6 | |
+| Tokens / question | 1,967 | 11,891 | |
+| Actual cost / question | $0 | $0 | |
+| Cost / question at `claude-haiku-4.5` prices | $0.0026 | $0.0152 | +$0.0126 [+0.0114, +0.0138] |
 
-Per agent and per question (multi-agent): researcher 19.0 s (8.9 s of it network), 1.2 calls,
-$0.0003; analyst 30.5 s, 1.2 calls, $0.0031; writer 22.4 s, 1.0 call, $0.0020; verifier
-3.2 calls, $0.0026, 61.5 s summed over its parallel branches (wall time is lower).
+**Reading it honestly: on answer accuracy the graph is not shown to be better than the
+baseline.** The +2 points of exact match (27 questions right in both, 8 only with the graph,
+6 only with the baseline) are well inside the interval; only time and cost differ clearly
+(about 7x and 6x). The citation precision gain (+6 points) is suggestive, its interval
+reaches 0. Earlier numbers on the first 30 questions (+6.7 EM, +5 points citation precision)
+were noise. Where the graph pays off is elsewhere: every sentence of its drafts is checked, and
+the stricter verifier removed 36% of the drafted sentences (46 answers fully verified, 38
+partially, 16 with nothing left), which the baseline would have published unchecked.
+Comparison questions are easy for both (70% vs 65% EM), bridge questions are hard
+(26% vs 25%): the second hop is still where both systems fail.
 
-What the numbers say: the graph is better on every quality metric (+6.7 points EM, +5 points
-citation precision and recall) at about 3x the time, tokens and reference cost. With 30
-questions this gain is about two questions, within noise, so it is a direction, not a proof.
-The verifier accepted every sentence of the final drafts, and the writer was sent back only
-rarely (1.0 writer step per question on average): with the same 8B model it is a lenient
-checker, and the answers that were wrong were wrong because retrieval missed the second
-hop, not because of unsupported sentences. Follow-up hops ran on 20% of questions only.
+Per agent and per question (graph): researcher 1.2 steps, analyst 1.2, writer 2.2 (a sentence
+was sent back for a rewrite in most runs: the stricter verifier rejects more), verifier about 6
+sentence checks.
+
+**Does nomic-embed-text help?** Same 100 questions, same everything, only the passage ranking
+changed (`--retrieval lexical` vs the default hybrid), paired bootstrap on the difference
+(hybrid − lexical):
+
+| System | Exact match | F1 | Citation precision | Citation recall |
+|---|---:|---:|---:|---:|
+| Graph, lexical | 35.0% | 0.406 | 62.1% | 36.0% |
+| Graph, hybrid | 35.0% | 0.443 | 63.0% | 40.0% |
+| Difference | 0.0 [−6, +6] | +0.036 [−0.03, +0.10] | +0.9 [−7, +8] | +4.0 pts [−0.5, +9] |
+| Baseline, lexical | 30.0% | 0.375 | 56.6% | 43.0% |
+| Baseline, hybrid | 33.0% | 0.416 | 57.0% | 42.5% |
+| Difference | +3.0 [−3, +9] | +0.041 [−0.02, +0.11] | +0.5 [−6, +6] | −0.5 [−5, +4] |
+
+Hybrid retrieval is a little better on F1 for both systems (+0.04) and on the graph's citation
+recall (+4 points), consistently in sign but never outside the noise at this sample size, and it
+costs one embedding pass per question (cached afterwards). It is kept as the default because it
+does no harm and helps the Italian articles, where wording differs most from the sources; the
+data do not prove a gain. (With lexical ranking the graph's EM edge over the baseline was
++5 points, interval [0, +11]; this also moves with the baseline's luck, which shows how fragile
+differences of a few points are here.)
 
 ## Limits
 
@@ -391,15 +418,15 @@ hop, not because of unsupported sentences. Follow-up hops ran on 20% of question
   graph behaves as designed.
 - **The failure demo is scripted.** `--fail-demo` targets job 1 on purpose. Real failures come
   from timeouts or low scores and go through the same retry path, which the flaky-model test covers.
-- No persistence or checkpointing: a crashed process loses the run (LangGraph checkpointers would fix this);
+- The original demo pipeline has no persistence (the research graph does: SQLite checkpoints);
   retries are immediate (no backoff); the planner always produces a flat list of jobs, with no dependencies between them.
 - The trace is written once at the end of a run, not streamed live (the research session also
   saves it at each pause).
 - Research agents: a small model (qwen3:8b) as researcher, analyst, writer **and** verifier,
   so the verifier shares the writer's blind spots; it checks each sentence against its cited
   passages, not the reasoning chain between sentences, and the final short answer is not
-  verified on its own. Retrieval is lexical (no embeddings yet). HotpotQA answers date from
+  verified on its own. Retrieval is hybrid (lexical + nomic-embed-text), whose gain over lexical alone is not significant at N=100. HotpotQA answers date from
   2017 Wikipedia while the tools read today's Wikipedia, so some gold answers are outdated
   (e.g. a parole date that has since changed) and article titles may have been renamed,
-  which lowers both EM and citation precision for every system. 30 questions give wide
-  confidence intervals: treat differences of a few points as noise.
+  which lowers both EM and citation precision for every system. 100 questions still give wide
+  confidence intervals (about ±9 points on EM): treat differences of a few points as noise.
