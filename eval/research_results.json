@@ -4,88 +4,233 @@
   "model": "qwen3:8b",
   "reference_prices": "claude-haiku-4.5",
   "machine": "Darwin arm64",
+  "retrieval": "hybrid",
   "systems": {
     "multi_agent": {
-      "questions": 30,
+      "questions": 100,
       "errors": 0,
-      "exact_match": 0.4,
-      "f1": 0.51,
-      "citation_precision": 0.7609,
-      "citation_recall": 0.5833,
-      "supported_claim_rate": 1.0,
-      "seconds_per_question": 96.63,
-      "llm_calls_per_question": 6.63,
-      "tokens_per_question": 6092.7,
+      "exact_match": 0.35,
+      "f1": 0.4426,
+      "citation_precision": 0.6299,
+      "citation_recall": 0.4,
+      "supported_claim_rate": 0.644,
+      "seconds_per_question": 110.98,
+      "llm_calls_per_question": 10.58,
+      "tokens_per_question": 11890.6,
       "cost_usd_per_question": 0.0,
-      "reference_cost_usd_per_question": 0.007988,
+      "reference_cost_usd_per_question": 0.015186,
       "per_agent_per_question": {
         "researcher": {
-          "steps": 1.2,
-          "seconds": 18.9726,
-          "tool_seconds": 8.9426,
-          "llm_calls": 1.2,
-          "prompt_tokens": 172.8,
-          "completion_tokens": 29.63333,
+          "steps": 1.19,
+          "seconds": 13.45324,
+          "tool_seconds": 5.89863,
+          "llm_calls": 1.19,
+          "prompt_tokens": 173.23,
+          "completion_tokens": 32.44,
           "cost_usd": 0.0,
-          "reference_cost_usd": 0.00032
+          "reference_cost_usd": 0.00034
         },
         "analyst": {
-          "steps": 1.2,
-          "seconds": 30.4568,
+          "steps": 1.19,
+          "seconds": 30.64454,
           "tool_seconds": 0.0,
-          "llm_calls": 1.2,
-          "prompt_tokens": 1979.26667,
-          "completion_tokens": 214.46667,
+          "llm_calls": 1.19,
+          "prompt_tokens": 1978.75,
+          "completion_tokens": 216.28,
           "cost_usd": 0.0,
-          "reference_cost_usd": 0.00305
+          "reference_cost_usd": 0.00306
         },
         "writer": {
-          "steps": 1.0,
-          "seconds": 22.39297,
+          "steps": 2.24,
+          "seconds": 29.01191,
           "tool_seconds": 0.0,
-          "llm_calls": 1.0,
-          "prompt_tokens": 1393.56667,
-          "completion_tokens": 118.66667,
+          "llm_calls": 2.24,
+          "prompt_tokens": 3340.78,
+          "completion_tokens": 262.48,
           "cost_usd": 0.0,
-          "reference_cost_usd": 0.00199
+          "reference_cost_usd": 0.00465
         },
         "verifier": {
-          "steps": 3.23333,
-          "seconds": 61.49153,
+          "steps": 7.04,
+          "seconds": 86.04445,
           "tool_seconds": 0.0,
-          "llm_calls": 3.23333,
-          "prompt_tokens": 2073.2,
-          "completion_tokens": 111.13333,
+          "llm_calls": 5.96,
+          "prompt_tokens": 5574.17,
+          "completion_tokens": 312.52,
           "cost_usd": 0.0,
-          "reference_cost_usd": 0.00263
+          "reference_cost_usd": 0.00714
         }
       }
     },
     "baseline": {
-      "questions": 30,
+      "questions": 100,
       "errors": 0,
-      "exact_match": 0.3333,
-      "f1": 0.4656,
-      "citation_precision": 0.7111,
-      "citation_recall": 0.5333,
+      "exact_match": 0.33,
+      "f1": 0.416,
+      "citation_precision": 0.5705,
+      "citation_recall": 0.425,
       "supported_claim_rate": 1.0,
-      "seconds_per_question": 34.5,
+      "seconds_per_question": 15.59,
       "llm_calls_per_question": 2.0,
-      "tokens_per_question": 1965.2,
+      "tokens_per_question": 1967.3,
       "cost_usd_per_question": 0.0,
-      "reference_cost_usd_per_question": 0.002662,
+      "reference_cost_usd_per_question": 0.002603,
       "per_agent_per_question": {
         "single-agent": {
           "steps": 1.0,
-          "seconds": 34.4948,
-          "tool_seconds": 0.00743,
+          "seconds": 15.58836,
+          "tool_seconds": 0.0434,
           "llm_calls": 2.0,
-          "prompt_tokens": 1790.9,
-          "completion_tokens": 174.3,
+          "prompt_tokens": 1808.42,
+          "completion_tokens": 158.91,
           "cost_usd": 0.0,
-          "reference_cost_usd": 0.00266
+          "reference_cost_usd": 0.0026
         }
       }
+    }
+  },
+  "confidence_95": {
+    "multi_agent": {
+      "exact_match": [
+        0.35,
+        0.26,
+        0.44
+      ],
+      "f1": [
+        0.442571,
+        0.350238,
+        0.531476
+      ],
+      "citation_precision": [
+        0.629921,
+        0.543307,
+        0.709677
+      ],
+      "citation_recall": [
+        0.4,
+        0.33,
+        0.47
+      ],
+      "seconds_per_question": [
+        110.9795,
+        103.75021,
+        118.81745
+      ],
+      "reference_cost_usd_per_question": [
+        0.015186,
+        0.014013,
+        0.016405
+      ]
+    },
+    "baseline": {
+      "exact_match": [
+        0.33,
+        0.24,
+        0.42
+      ],
+      "f1": [
+        0.416016,
+        0.330905,
+        0.505333
+      ],
+      "citation_precision": [
+        0.57047,
+        0.490196,
+        0.650685
+      ],
+      "citation_recall": [
+        0.425,
+        0.36,
+        0.49
+      ],
+      "seconds_per_question": [
+        15.58868,
+        14.77039,
+        16.55119
+      ],
+      "reference_cost_usd_per_question": [
+        0.002603,
+        0.002516,
+        0.002701
+      ]
+    }
+  },
+  "difference_multi_minus_baseline_95": {
+    "exact_match": [
+      0.02,
+      -0.05,
+      0.09
+    ],
+    "f1": [
+      0.026556,
+      -0.05,
+      0.103556
+    ],
+    "citation_precision": [
+      0.059451,
+      -0.011839,
+      0.126131
+    ],
+    "citation_recall": [
+      -0.025,
+      -0.08,
+      0.03
+    ],
+    "seconds_per_question": [
+      95.39082,
+      88.19941,
+      103.3384
+    ],
+    "reference_cost_usd_per_question": [
+      0.012583,
+      0.011413,
+      0.013778
+    ]
+  },
+  "difference_hybrid_minus_lexical_95": {
+    "multi_agent": {
+      "exact_match": [
+        0.0,
+        -0.06,
+        0.06
+      ],
+      "f1": [
+        0.036333,
+        -0.025,
+        0.098667
+      ],
+      "citation_precision": [
+        0.009232,
+        -0.072028,
+        0.081548
+      ],
+      "citation_recall": [
+        0.04,
+        -0.005,
+        0.09
+      ]
+    },
+    "baseline": {
+      "exact_match": [
+        0.03,
+        -0.03,
+        0.09
+      ],
+      "f1": [
+        0.041444,
+        -0.022,
+        0.106889
+      ],
+      "citation_precision": [
+        0.00468,
+        -0.058022,
+        0.061652
+      ],
+      "citation_recall": [
+        -0.005,
+        -0.05,
+        0.035
+      ]
     }
   }
 }
