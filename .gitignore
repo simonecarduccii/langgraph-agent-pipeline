@@ -19,3 +19,7 @@ htmlcov/
 *.pkl
 *.gguf
 chroma/
+# downloaded datasets, HTTP cache and checkpoints: re-create with python -m research.dataset
+data/
+*.sqlite
+*.sqlite-*

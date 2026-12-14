@@ -82,9 +82,13 @@ class OllamaLLM:
 
     def complete(self, prompt: str, role: Role) -> str:
         """Send one non-streaming request; raise :class:`LLMError` on any failure."""
+        return strip_thinking(self.post(self.payload(prompt, role))["response"])
+
+    def post(self, body: dict[str, Any]) -> dict[str, Any]:
+        """POST ``body`` to ``/api/generate``; return the decoded reply or raise LLMError."""
         request = urllib.request.Request(
             f"{self.base_url}/api/generate",
-            data=json.dumps(self.payload(prompt, role)).encode(),
+            data=json.dumps(body).encode(),
             headers={"Content-Type": "application/json"},
         )
         try:
@@ -98,7 +102,7 @@ class OllamaLLM:
             raise LLMError(f"Ollama sent a response that is not JSON: {exc}") from exc
         if not isinstance(data, dict) or not isinstance(data.get("response"), str):
             raise LLMError(f"Ollama response has no 'response' text: {str(data)[:200]}")
-        return strip_thinking(data["response"])
+        return data
 
 
 def strip_thinking(text: str) -> str:

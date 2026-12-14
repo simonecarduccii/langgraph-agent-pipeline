@@ -4,11 +4,15 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "langgraph-agent-pipeline"
-version = "0.2.0"
-description = "Planner -> parallel workers -> LLM judge with bounded retries -> fan-in, on LangGraph"
+version = "0.3.0"
+description = "LangGraph multi-agent pipelines: parallel planner/judge, and research with verified sources"
 readme = "README.md"
 requires-python = ">=3.10"
-dependencies = ["langgraph>=0.6", "langchain-core>=0.3"]
+dependencies = [
+    "langgraph>=0.6",
+    "langchain-core>=0.3",
+    "langgraph-checkpoint-sqlite>=2.0",
+]
 
 [project.optional-dependencies]
 test = ["pytest>=8", "pytest-cov>=5"]
@@ -23,13 +27,14 @@ dev = [
 
 [project.scripts]
 agent-pipeline = "pipeline.cli:main"
+research-agents = "research.cli:main"
 
 [tool.setuptools]
-packages = ["pipeline", "bench"]
+packages = ["pipeline", "bench", "research"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
-addopts = "-m \"not ollama\" --cov=pipeline --cov=bench --cov-report=term-missing --cov-fail-under=85"
+addopts = "-m \"not ollama\" --cov=pipeline --cov=bench --cov=research --cov-report=term-missing --cov-fail-under=85"
 markers = ["ollama: needs a local Ollama server; deselected by default, run with: pytest -m ollama"]
 
 [tool.coverage.run]
@@ -54,7 +59,7 @@ convention = "pep257"
 "eval/*" = ["D", "E402"]
 
 [tool.mypy]
-files = ["pipeline", "bench"]
+files = ["pipeline", "bench", "research"]
 python_version = "3.10"
 strict = true
 warn_unreachable = true

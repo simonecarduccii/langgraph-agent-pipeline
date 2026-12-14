@@ -46,6 +46,19 @@ class Trace:
         with self._lock:
             self.events.append(event)
 
+    def load(self) -> None:
+        """Prepend the events already saved at ``path``, so a resumed session keeps its history.
+
+        A missing or unreadable file leaves the trace unchanged.
+        """
+        try:
+            saved = json.loads(self.path.read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            return
+        if isinstance(saved, list):
+            with self._lock:
+                self.events[:0] = [e for e in saved if isinstance(e, dict)]
+
     def count(self, event_type: str) -> int:
         """Return the number of recorded events of ``event_type``."""
         return sum(event["type"] == event_type for event in self.events)

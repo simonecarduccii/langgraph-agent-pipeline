@@ -1,6 +1,6 @@
 PYTHON ?= python
 
-.PHONY: install lint typecheck test bench check
+.PHONY: install lint typecheck test bench check research-data research-eval
 
 install:
 	$(PYTHON) -m pip install -e '.[dev]'
@@ -19,3 +19,9 @@ bench:
 	$(PYTHON) -m bench
 
 check: lint typecheck test
+
+research-data:
+	$(PYTHON) -m research.dataset
+
+research-eval: research-data
+	$(PYTHON) -m research.evaluate --split test
