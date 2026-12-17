@@ -407,7 +407,29 @@ data do not prove a gain. (With lexical ranking the graph's EM edge over the bas
 +5 points, interval [0, +11]; this also moves with the baseline's luck, which shows how fragile
 differences of a few points are here.)
 
-## Limits
+## Prova
+
+Per generare un articolo Bohème con fonti numerate e scheda delle verifiche:
+
+```bash
+python -m research article --topic "Marinella Senatore"
+```
+
+Il Markdown viene scritto in `runs/articoli/marinella-senatore.md`. Per il controllo del
+progetto esegui `bash scripts/check_v1.sh`.
+
+## Numeri
+
+Su 100 domande HotpotQA tenute fuori campione, il multi-agente ottiene exact match 35% contro
+33% del baseline: differenza +2 punti, IC 95% da −5 a +9, non significativa. La precisione
+delle citazioni è 63% contro 57% (`eval/research_results.json`).
+
+## Limiti
+
+Il vantaggio di exact match non è significativo; 100 domande lasciano intervalli ampi. La
+valutazione misura risposte HotpotQA e precisione/recall delle citazioni, non la qualità
+editoriale o la correttezza nel mondo reale degli articoli Bohème. Il verifier controlla le
+frasi rispetto ai passaggi citati, non la catena di ragionamento né la risposta breve finale.
 
 - **The judge is the same small model as the workers.** Scores are noisy and lenient. A
   stronger or separate judge model, or a rubric with reference answers, would be needed for real quality control.
